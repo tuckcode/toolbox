@@ -39,6 +39,7 @@ Skill commands change from `/opus-refiner:<skill>` to `/best-practices:<skill>`.
 
 | Plugin | What it does |
 |---|---|
+| `windows-health-audit` | Diagnoses Windows freezes, restarts and connectivity issues. Install with `/plugin install windows-health-audit@toolbox`, then invoke `/windows-health-audit:windows-health-audit`. For other agents, [download the standalone ZIP](https://raw.githubusercontent.com/tuckcode/toolbox/main/plugins/windows-health-audit/windows-health-audit.zip) and follow the [installation guide](plugins/windows-health-audit/skills/windows-health-audit/INSTALL.md). |
 | `best-practices` | Applies Anthropic's guidance for current Claude models: Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5. Adds stop and scope rules to each session, asks before destructive shell commands, and adds skills for long runs, subagent audits, reviews, effort, and checks. |
 | `code-review-flow` | A code review process for agent-written code. Based on Anthropic's [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/). Adds skills to verify work, review with a vote of verifiers, run a security pass, cap review rounds, pick a risk tier, write PR bodies, and turn incidents into evals. |
 | `trilemma` | A band above the prompt with 3 suggested next prompts, quick follow-up pills, and a one-line usage strip for context and rate limits. |

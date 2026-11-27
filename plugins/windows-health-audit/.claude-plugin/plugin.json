@@ -1,0 +1,6 @@
+{
+  "name": "windows-health-audit",
+  "version": "1.0.0",
+  "description": "Investigate Windows stability, hardware health and connectivity with read-only diagnostics.",
+  "license": "MIT"
+}
