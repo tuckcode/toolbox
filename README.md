@@ -4,7 +4,7 @@ Tuck's Claude Code plugins. This repo is a plugin marketplace. Add it once, then
 
 ## Install
 
-The repo is public. Anyone can add the marketplace. The main copy is [tuckc13/toolbox](https://github.com/tuckc13/toolbox); [tuckcode/toolbox](https://github.com/tuckcode/toolbox) is a mirror with the same content.
+Can be found on Claude's marketplace. The main copy is [tuckc13/toolbox](https://github.com/tuckc13/toolbox);
 
 In Claude Code, add the marketplace:
 
@@ -24,17 +24,6 @@ To get updates later:
 /plugin marketplace update toolbox
 ```
 
-## Upgrading from opus-refiner
-
-The plugin `opus-refiner` is now `best-practices`. Installed copies do not update to the new name on their own. Run these two commands:
-
-```
-/plugin uninstall opus-refiner@toolbox
-/plugin install best-practices@toolbox
-```
-
-Skill commands change from `/opus-refiner:<skill>` to `/best-practices:<skill>`.
-
 ## Plugins
 
 | Plugin | What it does |
@@ -42,7 +31,6 @@ Skill commands change from `/opus-refiner:<skill>` to `/best-practices:<skill>`.
 | `windows-health-audit` | Diagnoses Windows freezes, restarts and connectivity issues. Install with `/plugin install windows-health-audit@toolbox`, then invoke `/windows-health-audit:windows-health-audit`. For other agents, copy the [skill folder](plugins/windows-health-audit/skills/windows-health-audit) and follow the [installation guide](plugins/windows-health-audit/skills/windows-health-audit/INSTALL.md). |
 | `best-practices` | Applies Anthropic's guidance for current Claude models: Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5. Adds stop and scope rules to each session, asks before destructive shell commands, and adds skills for long runs, subagent audits, reviews, effort, and checks. |
 | `code-review-flow` | A code review process for agent-written code. Based on Anthropic's [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/). Adds skills to verify work, review with a vote of verifiers, run a security pass, cap review rounds, pick a risk tier, write PR bodies, and turn incidents into evals. |
-| `trilemma` | A band above the prompt with 3 suggested next prompts, quick follow-up pills, and a one-line usage strip for context and rate limits. |
 | `skill-pills` | A band above the prompt: quick-send pills, a new-session handoff, three suggested replies, and context and rate-limit pills. Forked from Token Weather Usage. |
 | `nutshell` | Short chat replies in plain, everyday words: the result first, then 5 bullets or fewer. Files, docs, and commits keep their own style. See [nutshell](#nutshell). |
 
