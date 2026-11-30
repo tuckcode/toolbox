@@ -25,12 +25,6 @@
       "category": "workflow"
     },
     {
-      "name": "trilemma",
-      "source": "./plugins/trilemma",
-      "description": "A band above the prompt: three suggested next prompts, quick follow-up pills, and a one-line usage strip for context and rate limits.",
-      "category": "interface"
-    },
-    {
       "name": "skill-pills",
       "source": "./plugins/skill-pills",
       "description": "Quick-send pills above the prompt (handy, relay to a new session, follow-ups, three suggested replies) over context and rate-limit pills.",
