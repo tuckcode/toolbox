@@ -134,9 +134,6 @@ const LEVEL_HEX = { green: "#2f9e6e", yellow: "#d4a72c", orange: "#e07a2e", red:
 // Turn bars: tokens added by each recent prompt; the current prompt takes the weather's tint
 // (colors readable on light and dark backgrounds), earlier ones stay grey.
 const TURN_BARS = 5;
-const SPARK = { height: 14, bar: 5.5, gap: 2 };
-const PAST_BAR = "rgba(127,127,127,0.45)";
-const SPARK_COLORS = LEVEL_HEX;
 
 // The context pill's icon in the app: stacked layers (everything Claude rereads), in the level's tint.
 // It is the pill's hover target, so it stays even though the app has its own context ring.
@@ -394,7 +391,6 @@ const TONES = {
 };
 const TRACK = "rgba(127,127,127,0.2)";
 // Hatching of the gap when using slower than time: grey stripes on the gauge's track.
-const HATCH = { back: "rgba(127,127,127,0.16)", line: "rgba(127,127,127,0.6)" };
 // Desktop pills: a light tint and a strong outline per block, readable on light and dark themes.
 const TINTS = {
   context: ["rgba(47,104,192,0.10)", "rgba(47,104,192,0.7)"],
@@ -798,9 +794,11 @@ function drawPills($, elements, isWorking, columns) {
     children.push(Text({ key: "sug-divider", color: SUGGEST_COLOR, bold: true, children: "✦" }));
     suggestions.forEach((s, i) => {
       if (hidden.has("sug-" + i)) return;
-      // The recommended reply: the app's primary button (its accent color, the size of the grey
-      // pills; an outline laid over a button never matched its height). Its card says why, under the prompt.
-      const button = Button({ key: "sug-" + i, variant: s.recommended ? "primary" : "secondary", onPress: send(s.prompt), children: Text({ children: s.label }) });
+      // The recommended reply: a grey pill like the others, its label bold in the ✦'s clay orange.
+      // (The primary button read as a selected tab; an outline laid over a button never matched its
+      // height, so the label carries the color.) Its card says why, under the prompt.
+      const label = s.recommended ? Text({ bold: true, color: SUGGEST_COLOR, children: s.label }) : Text({ children: s.label });
+      const button = Button({ key: "sug-" + i, variant: "secondary", onPress: send(s.prompt), children: label });
       const tip = s.recommended ? s.prompt + String.fromCharCode(10) + "~~**Recommended**~~" + (s.why ? " · " + s.why : "") : s.prompt;
       children.push(Box({ key: "sug-wrap-" + i, flexShrink: 0, children: [button, hoverCard(Box, Text, tip, undefined, SUGGEST_CARD_WIDTH + 4, undefined, 1)] }));
     });
@@ -1342,10 +1340,6 @@ function icon(Svg, key, name, color, alt, size = ICON_SIZE) {
   return Svg({ key, source, alt, width: size, height: size });
 }
 
-function divider(Text, key) {
-  return Text({ key, dimColor: true, children: SEP });
-}
-
 // Reset time for a tooltip: 12-hour with AM/PM in English; the weekly limit adds the weekday.
 function resetTime(ms, kind) {
   try {
@@ -1368,7 +1362,7 @@ function gaugeTip(g) {
     const used = Math.round(g.used);
     const gone = Math.round(g.elapsed);
     if (g.elapsed > g.used + 0.5) {
-      lines.push("**##Grey stripes:##** time is ahead of your use. That gap is your margin.");
+      lines.push("**Under pace:** time is ahead of your use, so you have margin.");
       lines.push(`**^^${used}% used^^**, ^^${gone}%^^ of the window gone.`);
     }
     else if (g.used > g.elapsed + 0.5) {
@@ -1413,7 +1407,7 @@ function gaugeBlock({ Box, Text, Svg }, mode, g, barWidth = GAUGE.width) {
   else parts.push(Text(g.tone === "alert" ? { key: "v", bold: true, color: TONES.alert.text, children: g.value } : { key: "v", bold: true, children: g.value }));
   // Terminal too narrow: the detail goes with the bar, leaving the label and the percentage.
   if (g.when && mode === "svg") {
-    parts.push(divider(Text, "s"), icon(Svg, "i", "clock", color, T.icons.reset, SMALL_ICON), Text({ key: "d", dimColor: true, children: g.when }));
+    parts.push(icon(Svg, "i", "clock", color, T.icons.reset, SMALL_ICON), Text({ key: "d", dimColor: true, children: g.when }));
   }
   else if (g.when && mode === "text") parts.push(Text({ key: "d", dimColor: true, children: `· ${g.when}` }));
   // The 5-hour reset time goes to the hover card.
@@ -1437,7 +1431,6 @@ function cacheBlock({ Text, Svg }, mode, state) {
   if (mode !== "none") {
     const lead = state.urgent ? state.detail : "";
     const rest = [state.urgent ? "" : state.detail, state.stake, mode === "text" ? state.advice : ""].filter(Boolean).join(" · ");
-    if (mode === "svg" && (lead || rest)) parts.push(divider(Text, "s"));
     if (lead) parts.push(Text({ key: "d", bold: true, color: TONES.fast.text, children: mode === "svg" ? lead : `· ${lead}` }));
     if (rest) parts.push(Text({ key: "e", dimColor: true, children: mode === "svg" && !lead ? rest : `· ${rest}` }));
   }
@@ -1467,8 +1460,8 @@ function textGauge(Box, Text, g) {
 
 const PROJECTION_TICK = "rgba(160,160,160,0.95)";
 
-// Drawn gauge: solid bar up to the share used; the gap with elapsed time is hatched,
-// grey after the bar (margin left) or in the bar's color (ahead of time).
+// Drawn gauge: solid bar up to the share used; when use runs ahead of time, the stretch past
+// the elapsed time is hatched in the bar's color. Margin (time ahead of use) stays plain track.
 function svgGauge(g, width = GAUGE.width) {
   const { height } = GAUGE;
   const radius = height / 2;
@@ -1480,11 +1473,10 @@ function svgGauge(g, width = GAUGE.width) {
     `<pattern id="${name}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
     `<rect width="4" height="4" fill="${back}" fill-opacity="${backOpacity}"/><rect width="1.6" height="4" fill="${line}"/></pattern>`;
   const defs =
-    `<defs>${stripes(id + "m", HATCH.back, 1, HATCH.line)}${stripes(id + "a", color, 0.35, color)}` +
+    `<defs>${stripes(id + "a", color, 0.35, color)}` +
     `<clipPath id="${id}t"><rect width="${width}" height="${height}" rx="${radius}"/></clipPath>` +
     `<clipPath id="${id}b"><rect width="${used.toFixed(1)}" height="${height}" rx="${radius}"/></clipPath></defs>`;
   let body = `<rect width="${width}" height="${height}" fill="${TRACK}"/>`;
-  if (time > used) body += `<rect width="${time.toFixed(1)}" height="${height}" fill="url(#${id}m)"/>`;
   body += `<g clip-path="url(#${id}b)"><rect width="${Math.min(used, time).toFixed(1)}" height="${height}" fill="${color}"/>`;
   if (used > time) body += `<rect x="${time.toFixed(1)}" width="${(used - time).toFixed(1)}" height="${height}" fill="url(#${id}a)"/>`;
   body += `</g>`;
@@ -1515,12 +1507,11 @@ function gaugeWidthFor(columns, gauges, showCache) {
   if (readings.length > 0) {
     const cur = meter();
     other += PX_PILL_CHROME + WEATHER_ICON_SIZE + CTX_BAR + 2 * PX_GAP + textPx(`${short(cur.tokens)} / ${short(cur.window)}`);
-    if (readings.length >= 2) other += 2 * PX_GAP + PX_PER_CHAR + barsWidth(turnDeltas().length);
     count++;
   }
   for (const g of gauges) {
     other += PX_PILL_CHROME + ICON_SIZE + 3 * PX_GAP + textPx(g.label) + textPx(`~${g.value}`);
-    if (g.when) other += 3 * PX_GAP + PX_PER_CHAR + SMALL_ICON + textPx(g.when);
+    if (g.when) other += PX_GAP + SMALL_ICON + textPx(g.when);
     count++;
   }
   if (showCache) { other += 160; count++; }
@@ -1562,12 +1553,8 @@ function drawLine(elements, surface, bodyColumns, now, lead) {
     parts.push(Text({ key: "tokens", bold: true, children: `${short(cur.tokens)} / ${short(cur.window)}` }));
     // A single reading draws no trend: the bars wait for the second turn.
     if (readings.length >= 2) {
-      if (desktop) {
-        parts.push(divider(Text, "s"));
-        parts.push(Svg({ key: "spark", source: barsSvg(SPARK_COLORS[f.color] ?? SPARK_COLORS.green), alt: T.turnsAlt(turnDeltas().length), width: barsWidth(turnDeltas().length), height: SPARK.height }));
-      } else {
-        parts.push(Box({ key: "spark", flexDirection: "row", children: chartText(Text, LEVEL_HEX[f.color]) }));
-      }
+      // In the app the per-turn chart lives in the hover card ("Last N turns"); the terminal keeps it inline.
+      if (!desktop) parts.push(Box({ key: "spark", flexDirection: "row", children: chartText(Text, LEVEL_HEX[f.color]) }));
     }
     const recent = turnDeltas();
     const tipLines = [title];
@@ -1727,25 +1714,6 @@ function chartText(Text, color) {
   if (glyphs.length > 0) parts.push(Text({ key: "past", dimColor: true, children: glyphs.join("") }));
   parts.push(Text({ key: "now", color, children: last }));
   return parts;
-}
-
-// Just wide enough for n bars.
-function barsWidth(n) {
-  return Math.max(1, n) * SPARK.bar + Math.max(0, n - 1) * SPARK.gap;
-}
-
-// App: rounded bars, the most recent in color; a prompt at 0 keeps a line on the floor.
-function barsSvg(color) {
-  const { height, bar, gap } = SPARK;
-  const levels = barLevels();
-  const width = barsWidth(levels.length);
-  const x0 = 0;
-  const rects = levels.map((level, i) => {
-    const h = Math.max(1, level * height);
-    const fill = i === levels.length - 1 ? color : PAST_BAR;
-    return `<rect x="${(x0 + i * (bar + gap)).toFixed(1)}" y="${(height - h).toFixed(1)}" width="${bar}" height="${h.toFixed(1)}" rx="1.5" fill="${fill}"/>`;
-  });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${rects.join("")}</svg>`;
 }
 
 function trendWord() {
