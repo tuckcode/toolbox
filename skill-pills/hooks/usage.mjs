@@ -152,11 +152,12 @@ const CARD = { back: "background", line: "subtle" };
 // The card behind the "+N" pill: the hidden pills in a tidy row, opening below it and growing leftward
 // (the pill sits at the right end of the row). It belongs to the pill's hover group, so it stays open
 // while the pointer is on it.
-function menuCard(Box, items) {
+// side: "right" (default) lines the card up with the pill's right edge, "left" with its left edge.
+function menuCard(Box, items, side = "right") {
   return Box({
     position: "absolute",
     top: 1,
-    right: 0,
+    [side]: 0,
     display: "none",
     hover: { display: "flex" },
     flexDirection: "row",
@@ -632,8 +633,11 @@ const SKY_RINGS = {
 };
 const FOLLOW_UPS = [
   { label: "next", prompt: "What's next?" },
-  { label: "tldr", prompt: "Give me a TL;DR of your last answer." },
-  { label: "eli5", prompt: "Explain your last answer like I'm five." },
+  // A group pill: a click sends its first option; hovering it opens all of them.
+  { label: "brief", options: [
+    { label: "tldr", prompt: "Give me a TL;DR of your last answer." },
+    { label: "eli5", prompt: "Explain your last answer like I'm five." },
+  ] },
   { label: "opinion", prompt: "What's your opinion?" },
   { label: "elab", prompt: "Elaborate on your last answer." },
   { label: "recap", prompt: "Recap the whole session so far." },
@@ -651,14 +655,14 @@ function contextNote(percent) {
 function weatherTip(cur) {
   const nl = String.fromCharCode(10);
   const lines = [
-    `**What it is:** everything Claude rereads on each message: the chat, files it opened, tool output, the system prompt. You are at ^^${short(cur.tokens)}^^ of ^^${short(cur.window)}^^ tokens (^^${Math.round(cur.percent)}%^^).`,
+    `**What it is:** everything Claude rereads on each message: the chat, files it opened, tool output, the system prompt. You are at ^^${short(cur.tokens)}^^ of ^^${short(cur.window)}^^ tokens (^^${Math.round(cur.percent)}%^^), the point where auto-compact starts${cur.full > cur.window ? ` (the model's full window is ^^${short(cur.full)}^^)` : ""}.`,
   ];
   const price = cache ? priceOf(cache.model) : null;
   const cost = price ? ` Each message now costs **^^${approx((cur.tokens * price.read) / 1e6)}^^** just to reread it (cache prices).` : "";
   lines.push(`**Why it matters:** the bigger it gets, the more each message costs and the more of your limits it uses.${cost} Very full sessions also get less sharp, and auto-compact summarizes older parts, which can drop details.`);
   const step = avgDelta();
   const left = turnsLeft(cur);
-  if (step && left !== null) lines.push(`**Pace:** about ^^+${short(Math.round(step))}^^ per message lately, so ^^${left > 99 ? "99+" : left}^^ messages until full (auto-compact may start sooner). ▲ means the last message added far more than usual.`);
+  if (step && left !== null) lines.push(`**Pace:** about ^^+${short(Math.round(step))}^^ per message lately, so ^^${left > 99 ? "99+" : left}^^ messages until auto-compact. ▲ means the last message added far more than usual.`);
   if (lastPrompt5h !== null && lastPrompt5h >= 0.1) lines.push(`**Last message:** about ^^${lastPrompt5h.toFixed(1)}^^ points of the 5-hour limit.`);
   lines.push(cur.percent >= 50
     ? "**What to do:** start a new session with a handoff (the **new** pill). It starts small again, so each message costs far less."
@@ -679,14 +683,14 @@ const PX_NEW = 72;
 const PX_STAR = 14;
 const PX_MORE = 52;
 // Dropped in this order; the weather label, new and handy always stay.
-const DROP_ORDER = ["opinion", "recap", "elab", "eli5", "tldr", "sug-2", "sug-1", "sug-0", "next"];
+const DROP_ORDER = ["opinion", "recap", "elab", "brief", "sug-2", "sug-1", "sug-0", "next"];
 
 function hiddenPills(columns, hasWeather, percent, quick, suggested) {
   const hidden = new Set();
   if (!columns) return hidden;
   const pill = (label) => label.length * PX_PER_CHAR + PX_BUTTON_CHROME;
   const widths = new Map();
-  quick.forEach((p) => widths.set(p.label, pill(p.label)));
+  quick.forEach((p) => widths.set(p.label, pill(pillText(p))));
   suggested.forEach((p, i) => widths.set("sug-" + i, pill(p.label)));
   const fixed = (hasWeather ? (percent >= HANDOFF_FROM_PERCENT ? PX_WEATHER_NOTE : PX_WEATHER) : 0) + (hasWeather && percent >= HANDOFF_FROM_PERCENT ? PX_NEW : 0);
   const total = () => {
@@ -711,7 +715,7 @@ function hiddenPills(columns, hasWeather, percent, quick, suggested) {
 
 function drawPills($, elements, isWorking, columns) {
   const { Box, Text, Button, Markdown } = elements;
-  const cur = readings[readings.length - 1];
+  const cur = meter();
   const percent = cur ? cur.percent : 0;
   const list = [...FOLLOW_UPS, { label: "handy", prompt: "Use the handy skill: write the session handoff and a copy-paste continue block.", tip: "Handy: writes the session handoff and a copy-paste continue block (the handy skill)." }];
   const send = (prompt) => () => {
@@ -759,8 +763,12 @@ function drawPills($, elements, isWorking, columns) {
   }
   for (const p of list) {
     if (hidden.has(p.label)) continue;
-    const tip = p.tip ?? "Sends: " + p.prompt;
-    children.push(Box({ key: "pill-wrap-" + p.label, flexShrink: 0, children: [Button({ key: "pill-" + p.label, variant: "secondary", onPress: send(p.prompt), children: Text({ children: p.label }) }), hoverCard(Box, Text, tip, undefined, TIP_WIDTH + 4, undefined, 1)] }));
+    const button = Button({ key: "pill-" + p.label, variant: "secondary", onPress: send(promptOf1(p)), children: Text({ children: pillText(p) }) });
+    // A group opens its options on hover, as the "+N" pill does; a single pill shows what it sends.
+    const extra = p.options
+      ? menuCard(Box, p.options.map((o) => Button({ key: "opt-" + p.label + "-" + o.label, variant: "secondary", onPress: send(o.prompt), children: Text({ children: o.label }) })), "left")
+      : hoverCard(Box, Text, p.tip ?? "Sends: " + p.prompt, undefined, TIP_WIDTH + 4, undefined, 1);
+    children.push(Box({ key: "pill-wrap-" + p.label, flexShrink: 0, children: [button, extra] }));
   }
   // Haiku's suggested replies, after a divider, ringed in clay orange. Hover shows the full reply.
   // Hidden while a turn runs; Haiku writes new ones when the answer lands.
@@ -779,7 +787,8 @@ function drawPills($, elements, isWorking, columns) {
   if (hidden.size > 0) {
     const items = [];
     for (const p of list) {
-      if (hidden.has(p.label)) items.push(Button({ key: "more-" + p.label, variant: "secondary", onPress: send(p.prompt), children: Text({ children: p.label }) }));
+      if (!hidden.has(p.label)) continue;
+      for (const o of p.options ?? [p]) items.push(Button({ key: "more-" + o.label, variant: "secondary", onPress: send(o.prompt), children: Text({ children: o.label }) }));
     }
     shownSuggestions.forEach((s, i) => {
       if (hidden.has("sug-" + i)) items.push(Button({ key: "more-sug-" + i, variant: "secondary", onPress: send(s.prompt), children: Text({ children: "✦ " + s.label }) }));
@@ -789,11 +798,19 @@ function drawPills($, elements, isWorking, columns) {
   return Box({ key: "skill-pills", flexDirection: "row", alignItems: "center", columnGap: 1, paddingX: 1, children });
 }
 
+// A pill's label ("brief ▾" for a group) and what a click on it sends (a group: its first option).
+function pillText(p) {
+  return p.options ? p.label + " ▾" : p.label;
+}
+function promptOf1(p) {
+  return p.options ? p.options[0].prompt : p.prompt;
+}
+
 // Relay (new-session handoff): left of the context pill on the usage row, in the weather's color,
 // once the context fills. Null before that.
 function drawRelay($, elements) {
   const { Box, Text, Button } = elements;
-  const cur = readings[readings.length - 1];
+  const cur = meter();
   if (!cur || cur.percent < HANDOFF_FROM_PERCENT) return null;
   const f = forecastFor(cur.percent);
   const ring = SKY_RINGS[f.color] ?? SKY_RINGS.cyan;
@@ -1145,6 +1162,24 @@ function effectiveAdviceThresholds(window) {
   return { compactAt, largeAt: Math.max(compactAt, largeAt) };
 }
 
+// Where Claude Code auto-compacts: the context meter fills toward this, not the model's full window.
+// An explicit setting wins; a 1M-context model defaults to about 400K; a smaller window compacts near its end.
+function autoCompactLimit(window) {
+  const configured = tokenCount(cacheEnv.autoCompactWindow);
+  if (configured) return Math.min(configured, window);
+  if (cacheEnv.disable1m || window < 1_000_000) return window;
+  return DEFAULT_LARGE_CONTEXT;
+}
+
+// The latest reading as the meter shows it: tokens against the auto-compact point (window), with the
+// model's full window kept as full. Null before the first reading.
+function meter() {
+  const r = readings[readings.length - 1];
+  if (!r) return null;
+  const limit = autoCompactLimit(r.window);
+  return { tokens: r.tokens, window: limit, full: r.window, percent: Math.round((r.tokens / limit) * 100) };
+}
+
 // Notes a main-loop request, names the cause when it missed the cache, learns the lifetime, and
 // adds what the tokens read from the cache saved. The model comes from the usage, else the request.
 function recordRequest(at, usage, model) {
@@ -1448,7 +1483,7 @@ function gaugeWidthFor(columns, gauges, showCache) {
   let other = PX_ROW_PADDING + PX_SAFETY;
   let count = 0;
   if (readings.length > 0) {
-    const cur = readings[readings.length - 1];
+    const cur = meter();
     other += PX_PILL_CHROME + WEATHER_ICON_SIZE + CTX_BAR + 2 * PX_GAP + textPx(`${short(cur.tokens)} / ${short(cur.window)}`);
     if (readings.length >= 2) other += 2 * PX_GAP + PX_PER_CHAR + barsWidth(turnDeltas().length);
     count++;
@@ -1486,7 +1521,7 @@ function drawLine(elements, surface, bodyColumns, now, lead) {
 
   const blocks = [];
   if (readings.length > 0) {
-    const cur = readings[readings.length - 1];
+    const cur = meter();
     const f = forecastFor(cur.percent);
     const title = T.contextAlt(T.level[f.id], T.percent(cur.percent), short(cur.window));
     const icon = desktop
@@ -1583,7 +1618,7 @@ function textWidth(gauges, cacheNow) {
   let width = 0;
   let blocks = 0;
   if (readings.length > 0) {
-    const cur = readings[readings.length - 1];
+    const cur = meter();
     width += 2 + short(cur.tokens).length;
     if (readings.length >= 2) width += 1 + turnDeltas().length + 1 + trendWord().length;
     blocks++;
