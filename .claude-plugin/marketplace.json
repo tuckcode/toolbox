@@ -1,6 +1,6 @@
 {
   "name": "toolbox",
-  "description": "Tuck's Claude Code plugins. Install only the plugins you want.",
+  "description": "Small, focused Claude Code plugins for safer work, clearer reviews, repository research, and useful session controls.",
   "owner": {
     "name": "tuckc13",
     "url": "https://github.com/tuckc13"
@@ -15,25 +15,31 @@
     {
       "name": "best-practices",
       "source": "./best-practices",
-      "description": "Anthropic's prompting and workflow guidance for current Claude models: stop rules, scope rules, destructive-command prompts, and skills for long runs, reviews, effort, and checks.",
+      "description": "Prompting and workflow rules for long-running agent work, safe shell use, reviews, effort, and handoffs.",
       "category": "workflow"
     },
     {
       "name": "code-review-flow",
       "source": "./code-review-flow",
-      "description": "A code review process for agent-written code, based on how the Claude Code team reviews: verify first, vote on findings, tag severity, cap rounds, scale approval by risk, and turn incidents into evals.",
+      "description": "Evidence-first review, verification, security passes, risk tiers, and bounded review loops.",
       "category": "workflow"
+    },
+    {
+      "name": "repo-synthesis",
+      "source": "./repo-synthesis",
+      "description": "Frontier-first repository discovery, source audit, capability comparison, architecture synthesis, and dependency evolution.",
+      "category": "research"
     },
     {
       "name": "skill-pills",
       "source": "./skill-pills",
-      "description": "Quick-send pills above the prompt (handy, relay to a new session, follow-ups, three suggested replies) over context and rate-limit pills.",
+      "description": "Optional prompt-area controls for handoffs, follow-ups, suggested replies, context, and rate limits.",
       "category": "interface"
     },
     {
       "name": "nutshell",
       "source": "./nutshell",
-      "description": "Short chat replies in plain, everyday words: the result first, then a few bullets. Files keep their own style.",
+      "description": "A concise output style for chat replies. Files, documents, and commits keep their own style.",
       "category": "writing"
     }
   ]
