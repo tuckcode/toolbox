@@ -324,12 +324,9 @@ const TTL = { "5m": 5 * MINUTE, "1h": HOUR };
 const CACHE_SOON = 10 * MINUTE;
 // From this context size, an expired cache suggests /compact before going on.
 const COMPACT_AT = 100_000;
-// From this one, a new thread instead: after a pause the next message writes the whole context
-// again at full price; a new thread avoids that rewrite, a compaction would read it all again.
-// Claude Code currently auto-compacts most native 1M-context models near 400K by default.
-// This is the default compaction threshold, not the model's hard context limit. Users can
-// change it with /autocompact, so the pill's advice stays deliberately approximate.
-const LARGE_CONTEXT = 400_000;
+// Claude Code's default is near 400K on many native 1M-context models, but the setting and
+// model can change. effectiveAdviceThresholds() uses the live context reading and environment.
+const DEFAULT_LARGE_CONTEXT = 400_000;
 // A request that read less than half its prompt from the cache, and wrote more than this, missed.
 const MISS_SHARE = 50;
 const MISS_WRITE = 1_000;
@@ -1106,6 +1103,8 @@ async function cacheEnvOf($) {
     force5m: isOn(await read(() => $.env.get("FORCE_PROMPT_CACHING_5M"))),
     ttl: await read(() => $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL")),
     enable1h: isOn(await read(() => $.env.get("ENABLE_PROMPT_CACHING_1H"))),
+    autoCompactWindow: await read(() => $.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW")),
+    disable1m: isOn(await read(() => $.env.get("CLAUDE_CODE_DISABLE_1M_CONTEXT"))),
   };
 }
 
@@ -1120,6 +1119,30 @@ function promptOf(r) {
 function hitOf(r) {
   const total = promptOf(r);
   return total > 0 ? Math.round(((r.read ?? 0) / total) * 100) : 0;
+}
+
+// Accepts Claude Code values such as "400k", "1M", or a numeric token count.
+function tokenCount(value) {
+  const text = String(value ?? "").trim().toLowerCase().replace(/\s+/g, "");
+  const match = text.match(/^(\d+(?:\.\d+)?)([km])?$/);
+  if (!match) return null;
+  const multiplier = match[2] === "m" ? 1_000_000 : match[2] === "k" ? 1_000 : 1;
+  const count = Math.round(Number(match[1]) * multiplier);
+  return Number.isFinite(count) && count > 0 ? count : null;
+}
+
+// The model's reported window is authoritative when it differs from the usual 1M/200K split.
+// An explicit auto-compact setting wins for the compaction threshold. New-thread advice waits
+// until roughly 80% of an explicitly enlarged setting, so /autocompact 1M remains useful.
+function effectiveAdviceThresholds(window) {
+  const configured = tokenCount(cacheEnv.autoCompactWindow);
+  const observed = Number.isFinite(window) && window > 0 ? window : null;
+  const compactAt = configured ?? (cacheEnv.disable1m ? 100_000 : observed >= 1_000_000 ? 400_000 : 100_000);
+  let largeAt;
+  if (configured && configured > DEFAULT_LARGE_CONTEXT) largeAt = Math.floor(configured * 0.8);
+  else if (cacheEnv.disable1m || (observed && observed < 1_000_000)) largeAt = Math.floor((observed ?? 200_000) * 0.8);
+  else largeAt = DEFAULT_LARGE_CONTEXT;
+  return { compactAt, largeAt: Math.max(compactAt, largeAt) };
 }
 
 // Notes a main-loop request, names the cause when it missed the cache, learns the lifetime, and
@@ -1191,16 +1214,17 @@ function cacheState(now) {
   // written again once it lapsed. Null for a model missing from PRICES: tokens only.
   const price = priceOf(cache.model);
   const costs = price ? { read: (tokens * price.read) / 1e6, rewrite: (tokens * writePrice(price, ttl)) / 1e6 } : null;
-  // Expired: say what the next message writes again, and the way out: from 300k a new thread
-  // (it avoids rewriting the whole context at full price), from 100k /compact. In the app the
-  // way out goes to the tooltip; the terminal, without one, keeps it on the line.
+  // Expired: say what the next message writes again, and use the live context/settings to choose
+  // between a new thread and /compact. In the app the way out goes to the tooltip; the terminal,
+  // without one, keeps it on the line.
   if (left <= 0) {
+    const thresholds = effectiveAdviceThresholds(readings.length > 0 ? readings[readings.length - 1].window : null);
     const rewrite = T.toRewrite(short(tokens));
-    const detail = tokens < COMPACT_AT ? "" : costs ? `${rewrite} ${approx(costs.rewrite)}` : rewrite;
-    const advice = tokens >= LARGE_CONTEXT ? T.newThread : tokens >= COMPACT_AT ? "/compact" : "";
+    const detail = tokens < thresholds.compactAt ? "" : costs ? `${rewrite} ${approx(costs.rewrite)}` : rewrite;
+    const advice = tokens >= thresholds.largeAt ? T.newThread : tokens >= thresholds.compactAt ? "/compact" : "";
     const tip = [T.tips.expired(short(tokens), costs && approx(costs.rewrite))];
-    if (tokens >= LARGE_CONTEXT) tip.push(T.tips.newThread);
-    else if (tokens >= COMPACT_AT) tip.push(T.tips.compact);
+    if (tokens >= thresholds.largeAt) tip.push(T.tips.newThread);
+    else if (tokens >= thresholds.compactAt) tip.push(T.tips.compact);
     return { tone: "alert", value: T.expired, detail, advice, tip: tip.join("\n") };
   }
   const share = hitOf(cache);
