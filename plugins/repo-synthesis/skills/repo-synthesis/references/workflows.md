@@ -26,4 +26,3 @@ Stop discovery when each high-priority capability has at least one source-verifi
 | Upgrade | Required baseline | Only in implementation mode | Baseline, alternatives, experiment, rollback |
 | Consolidation | All selected projects | Only in implementation mode | Duplicate map, retained boundaries, migration |
 | Supersede | Required dependency and workload | Only in implementation mode | Baseline-versus-candidate matrix and decision gate |
-
