@@ -4,22 +4,17 @@ Small, focused plugins for Claude Code. Pick the tool that matches the work in f
 
 ## The short version
 
-<table>
-<colgroup>
-  <col width="30%">
-  <col width="28%">
-  <col width="42%">
-</colgroup>
+<table style="width:100%; table-layout:fixed">
 <thead>
-<tr><th>Plugin</th><th>Best for</th><th>What it adds</th></tr>
+<tr><th width="34%">Plugin</th><th width="28%">Best for</th><th width="38%">What it adds</th></tr>
 </thead>
 <tbody>
-<tr><td>🩺 <code>windows-health-audit</code></td><td>A Windows freeze, crash, restart, or network problem</td><td>Read-only evidence collection and a ranked health report</td></tr>
-<tr><td>🧭 <code>best-practices</code></td><td>Long or risky agent work</td><td>Stop rules, scope control, safer shell prompts, effort guidance, reviews, and handoffs</td></tr>
-<tr><td>🔎 <code>code-review-flow</code></td><td>Reviewing agent-written code</td><td>Verification, security review, risk tiers, bounded review loops, and PR-ready reports</td></tr>
-<tr><td>🧬 <code>repo-synthesis</code></td><td>Choosing or improving software</td><td>Frontier-first repository research, source audits, capability decisions, and dependency evolution</td></tr>
-<tr><td>💬 <code>nutshell</code></td><td>Short chat answers</td><td>Result-first replies in plain language</td></tr>
-<tr><td>📊 <code>skill-pills</code></td><td>A busier Claude Code prompt area</td><td>Optional quick actions, handoffs, suggested replies, context, and rate-limit indicators</td></tr>
+<tr><td width="34%">🩺 <code>windows&#8209;health&#8209;audit</code></td><td width="28%">A Windows freeze, crash, restart, or network problem</td><td width="38%">Read-only evidence collection and a ranked health report</td></tr>
+<tr><td width="34%">🧭 <code>best&#8209;practices</code></td><td width="28%">Long or risky agent work</td><td width="38%">Stop rules, scope control, safer shell prompts, effort guidance, reviews, and handoffs</td></tr>
+<tr><td width="34%">🔎 <code>code&#8209;review&#8209;flow</code></td><td width="28%">Reviewing agent-written code</td><td width="38%">Verification, security review, risk tiers, bounded review loops, and PR-ready reports</td></tr>
+<tr><td width="34%">🧬 <code>repo&#8209;synthesis</code></td><td width="28%">Choosing or improving software</td><td width="38%">Frontier-first repository research, source audits, capability decisions, and dependency evolution</td></tr>
+<tr><td width="34%">💬 <code>nutshell</code></td><td width="28%">Short chat answers</td><td width="38%">Result-first replies in plain language</td></tr>
+<tr><td width="34%">📊 <code>skill&#8209;pills</code></td><td width="28%">A busier Claude Code prompt area</td><td width="38%">Optional quick actions, handoffs, suggested replies, context, and rate-limit indicators</td></tr>
 </tbody>
 </table>
 
