@@ -1,0 +1,4 @@
+[
+ {"id":"candidate/native-pdf","title":"Native PDF extraction","url":"https://example.invalid/native-pdf","source":"official-docs","summary":"Extract text and geometry before OCR","capabilities":["pdf geometry","layout parsing"],"evidence":[{"kind":"documented","location":"API docs","claim":"Geometry extraction documented"}],"status":"unknown"},
+ {"id":"candidate/neural-ocr","title":"Neural OCR pipeline","url":"https://example.invalid/neural-ocr","source":"github","summary":"GPU OCR with tiling and confidence routing","capabilities":["ocr","confidence routing"],"evidence":[{"kind":"source-verified","location":"README","claim":"Pipeline inspected"}],"status":"active"}
+]

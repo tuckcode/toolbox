@@ -1,0 +1,1 @@
+[{"id":"baseline/tesseract","title":"Current OCR baseline","url":"https://example.invalid/baseline","source":"local","summary":"Existing OCR pipeline","capabilities":["ocr","pdf geometry"],"evidence":[{"kind":"test-supported","location":"fixtures/architectural-plan.pdf","claim":"Baseline fixture exists"}],"status":"active"}]

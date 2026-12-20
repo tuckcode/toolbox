@@ -1,0 +1,4 @@
+interface:
+  display_name: Repo Synthesis
+  short_description: Evidence-driven software discovery and architecture synthesis
+  default_prompt: Use Repo Synthesis to investigate this software problem, compare capabilities with source-backed evidence, and produce a target-aware recommendation and verification plan.
