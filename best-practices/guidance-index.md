@@ -2,10 +2,38 @@
 
 Each recommendation from Anthropic's published guidance, in our own words, and where this plugin covers it. `/sync-guidance` compares this file with the live sources.
 
+## Maintenance boundary
+
+The Claude Code documentation changed after the original model-specific notes were written. The current source-of-truth pages checked on 2026-12-20 are:
+
+| Area | Source | What this plugin relies on |
+|---|---|---|
+| Claude Code architecture and context | https://code.claude.com/docs/en/how-claude-code-works | Context includes conversation history, tool output, instructions, memory, and loaded extensions. Compaction can lose early detail, so durable rules belong in project instructions or files. |
+| Claude Code extensions | https://code.claude.com/docs/en/features-overview | Use skills for reusable workflows or reference material, hooks for deterministic lifecycle enforcement, and plugins as the packaging layer. |
+| Claude Code hooks | https://code.claude.com/docs/en/hooks | Hook events, input schemas, exit behavior, and the fact that hooks run outside the model context by default. |
+| Auto-compaction recovery | https://code.claude.com/docs/en/troubleshooting | `auto (400k)` is a current default state on many 1M-context models. `/autocompact 1M` changes that setting. |
+| Verification and review | https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/ | Give the agent a runnable check, inspect the output, and use a fresh review when the host can provide one. |
+| Cross-harness customization | https://docs.github.com/en/enterprise-cloud@latest/copilot/concepts/customizations/comparing-customizations | Instructions, skills, hooks, and packaging layers have different scopes across agent products. Keep the portable task logic separate from host-specific adapters. |
+| Gemini CLI extensions | https://developers.googleblog.com/making-gemini-cli-extensions-easier-to-use/ | Extension settings and discovery need clear defaults and explicit configuration. |
+
+Use the current official pages above for Claude Code behavior. The model-specific tables below contain historical observations and prompt experiments. Treat exact model names, effort defaults, limits, and API error claims as provisional until their linked source is checked again.
+
+## Cross-harness portability rules
+
+These rules are intentionally small so the package remains useful outside Claude Code.
+
+| Rule | Practical consequence |
+|---|---|
+| Keep the core workflow in plain Markdown | A harness can load the instructions as a skill, prompt, or project rule. |
+| Separate deterministic enforcement from model guidance | Put blocking, formatting, and lifecycle actions in hooks or scripts when the host supports them. Keep the reasoning workflow in the skill. |
+| Treat subagents as an optimization | Every workflow that uses parallel or fresh-context reviewers must define a sequential fallback and label the reduced independence. |
+| Do not assume one context size | Read the host's current context and compaction settings. Preserve plans and evidence in files so compaction or a different harness does not erase them. |
+| Declare host-specific features | Slash commands, output styles, hook schemas, and plugin manifests need an adapter or an explicit unsupported note. |
+
 ## First source: Opus 5.5
 
 Source: https://claude.dev/blog/getting-the-most-out-of-opus-5-5/
-Last checked: 2026-10-17
+Last checked: 2026-12-20
 
 | Section | Recommendation | Covered by |
 |---|---|---|
@@ -38,7 +66,7 @@ Last checked: 2026-10-17
 ## Second source: code review at Anthropic
 
 Source: https://claude.dev/blog/solving-code-review-at-anthropic/
-Last checked: 2026-10-17 (read through a summarizing fetch, not the raw page)
+Last checked: 2026-12-20
 
 | Section | Recommendation | Covered by |
 |---|---|---|

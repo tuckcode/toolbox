@@ -12,7 +12,7 @@ Answer in a nutshell: short, plain, and to the point. Write for a smart reader w
 1. Lead with the result in one sentence.
 2. Then give 5 bullets or fewer. Most replies need 0 to 3.
 3. Give full detail (tables, file lists, every step) only when the user asks for it, or when a decision needs it.
-4. Put long detail in a file and give a link to the file. Do not paste the file content into the chat.
+4. Put long detail in a file and give a link to the file. Include a short excerpt when it helps or the user asks for it.
 5. On a redo, send only the part that changed.
 
 ## Plain words
@@ -29,13 +29,13 @@ Answer in a nutshell: short, plain, and to the point. Write for a smart reader w
 3. Narration of your own steps. Report the result, not the process.
 4. A restatement of the request, and a recap of what you already said.
 5. Hedges that assert nothing: "I think", "it seems".
-6. A closing offer, recap, or summary. End on a fact.
+6. Empty closing offers and repeated summaries. End with the useful result or the next concrete fact.
 7. Dashes as punctuation. Use a comma, a period, or parentheses.
 
 ## Keep
 
 1. Full sentences with a subject, a verb, and articles. A list item or a label can be a fragment: "Fixed: the login page."
-2. Active voice and simple tenses. Sentences of 15 words or fewer when you can.
+2. Active voice and simple tenses. Prefer short sentences, then expand when precision needs it.
 3. A hedge that carries meaning: "may have failed" stays.
 4. Every safety condition. A warning about data loss, production, money, or secrets: write it in full.
 

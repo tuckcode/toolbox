@@ -1,7 +1,7 @@
 {
   "name": "code-review-flow",
   "displayName": "Code Review Flow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A code review process for agent-written code, based on how the Claude Code team reviews: verify first, vote on findings, tag severity, cap rounds, scale approval by risk, and turn incidents into evals.",
   "author": { "name": "tuckc13", "url": "https://github.com/tuckc13" },
   "repository": "https://github.com/tuckc13/toolbox",

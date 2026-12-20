@@ -2,7 +2,7 @@
 
 Rules of thumb that hold across current Claude models. They come from the general best-practices page. A few come from the older Fable guides and are marked. Skills read this file. The session hook does not load it.
 
-Sources are in `guidance-index.md`. Last checked: 2026-11-15.
+Sources are in `guidance-index.md`. The current Claude Code source inventory was refreshed on 2026-12-20. Model-specific details remain provisional until their source is checked again.
 
 ## Say what you want
 

@@ -326,7 +326,10 @@ const CACHE_SOON = 10 * MINUTE;
 const COMPACT_AT = 100_000;
 // From this one, a new thread instead: after a pause the next message writes the whole context
 // again at full price; a new thread avoids that rewrite, a compaction would read it all again.
-const LARGE_CONTEXT = 300_000;
+// Claude Code currently auto-compacts most native 1M-context models near 400K by default.
+// This is the default compaction threshold, not the model's hard context limit. Users can
+// change it with /autocompact, so the pill's advice stays deliberately approximate.
+const LARGE_CONTEXT = 400_000;
 // A request that read less than half its prompt from the cache, and wrote more than this, missed.
 const MISS_SHARE = 50;
 const MISS_WRITE = 1_000;

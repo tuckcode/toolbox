@@ -1,8 +1,8 @@
 {
   "name": "best-practices",
   "displayName": "Best Practices",
-  "version": "0.9.0",
-  "description": "Anthropic's prompting and workflow guidance for current Claude models: stop rules, scope rules, destructive-command prompts, and skills for long runs, reviews, effort, and checks.",
+  "version": "0.9.1",
+  "description": "Anthropic's prompting and workflow guidance for current Claude models, with small cross-harness portability rules for stop conditions, reviews, effort, and checks.",
   "author": { "name": "tuckc13", "url": "https://github.com/tuckc13" },
   "repository": "https://github.com/tuckc13/toolbox",
   "license": "MIT",

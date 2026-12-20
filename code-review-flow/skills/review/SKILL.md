@@ -17,12 +17,14 @@ Use `deep` where one missed bug costs more than the extra review time. Use `quic
    - deep: 5 hunters. Add: state and concurrency, tests and missing coverage.
 
    Each hunter returns candidates. Each candidate has a file, a line, a claim, and a concrete input that fails. For a bug fix, one hunter also checks whether the change fixes the root cause or only the symptom.
+   If the host cannot start subagents, run the same dimensions as separate sequential passes in the current context. Mark the review as single-context and do not describe those passes as independent votes.
 3. **Filter.** Merge duplicates. Drop findings that are only about style, diagnostics, or cleanup. Drop a finding already in the ledger as raised, fixed, wrong, or intentional.
 4. **Vote.** Start verifiers with a fresh context. Give each one only the file, line, claim, and failing input. Tell it to try to disprove the claim by reading the code path and running a check.
    - quick: 1 verifier per candidate. It must confirm.
    - standard and deep: 3 verifiers per candidate. At least 2 must confirm.
 
    A candidate with no majority goes to **Not confirmed**, with where the verifiers looked.
+   If fresh contexts are unavailable, perform one disproof pass per candidate and label the result `single-context verification`.
 5. **Tag origin.** Run `git blame` on the cited lines. If the lines come from before the branch point, tag the finding **Pre-existing**. Otherwise it is introduced by this change.
 6. **Tag severity.** An introduced finding that would block a merge is **Important**. A minor finding that is real and worth a line is a **Nit**.
 7. **Record.** Add each finding to `.review/ledger.md` (see `/code-review-flow:review-loop` for the format). Create the file if it does not exist.

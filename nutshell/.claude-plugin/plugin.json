@@ -1,7 +1,7 @@
 {
   "name": "nutshell",
   "displayName": "Nutshell",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Short chat replies in plain, everyday words: the result first, then a few bullets. Files keep their own style.",
   "author": { "name": "tuckc13", "url": "https://github.com/tuckc13" },
   "repository": "https://github.com/tuckc13/toolbox",

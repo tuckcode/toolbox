@@ -2,7 +2,7 @@
 
 Facts and prompt text that differ by model. `rules.md` holds what every model needs. This file holds the rest. Read it with `/set-effort` or when you write a system prompt.
 
-Sources are in `guidance-index.md`. Last checked: 2026-11-15.
+Sources are in `guidance-index.md`. The source inventory was refreshed on 2026-12-20. Exact model behavior remains source-bound and should be rechecked before changing a production prompt or API request.
 
 ## Defaults and effort
 
