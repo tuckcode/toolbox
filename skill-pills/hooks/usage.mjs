@@ -153,12 +153,13 @@ const CARD = { back: "background", line: "subtle" };
 // (the pill sits at the right end of the row). It belongs to the pill's hover group, so it stays open
 // while the pointer is on it.
 // side: "right" (default) lines the card up with the pill's right edge, "left" with its left edge.
-function menuCard(Box, items, side = "right") {
+// open: shown without hover (opened by a click).
+function menuCard(Box, items, side = "right", open = false) {
   return Box({
     position: "absolute",
     top: 1,
     [side]: 0,
-    display: "none",
+    display: open ? "flex" : "none",
     hover: { display: "flex" },
     flexDirection: "row",
     flexWrap: "wrap",
@@ -633,15 +634,23 @@ const SKY_RINGS = {
 };
 const FOLLOW_UPS = [
   { label: "next", prompt: "What's next?" },
-  // A group pill: a click sends its first option; hovering it opens all of them.
-  { label: "brief", options: [
+  // Group pills: hovering or clicking one opens its options.
+  { label: "explain", options: [
     { label: "tldr", prompt: "Give me a TL;DR of your last answer." },
     { label: "eli5", prompt: "Explain your last answer like I'm five." },
+    { label: "elab", prompt: "Elaborate on your last answer." },
   ] },
-  { label: "opinion", prompt: "What's your opinion?" },
-  { label: "elab", prompt: "Elaborate on your last answer." },
-  { label: "recap", prompt: "Recap the whole session so far." },
+  { label: "review", options: [
+    { label: "opinion", prompt: "What's your opinion?" },
+    { label: "recap", prompt: "Recap the whole session so far." },
+  ] },
 ];
+// Turns left shows only under this many, and in amber under TURNS_WARN.
+const TURNS_SHOW = 30;
+const TURNS_WARN = 10;
+const TURNS_WARN_COLOR = "#f0b429";
+// The group menu opened by a click ("explain", "review", "more"), or null. Hover opens them too.
+let openMenu = null;
 
 // The caption under the weather: a recommendation that firms up, and warms in color, as the context fills.
 function contextNote(percent) {
@@ -683,7 +692,7 @@ const PX_NEW = 72;
 const PX_STAR = 14;
 const PX_MORE = 52;
 // Dropped in this order; the weather label, new and handy always stay.
-const DROP_ORDER = ["opinion", "recap", "elab", "brief", "sug-2", "sug-1", "sug-0", "next"];
+const DROP_ORDER = ["review", "explain", "sug-2", "sug-1", "sug-0", "next"];
 
 function hiddenPills(columns, hasWeather, percent, quick, suggested) {
   const hidden = new Set();
@@ -720,6 +729,7 @@ function drawPills($, elements, isWorking, columns) {
   const list = [...FOLLOW_UPS, { label: "handy", prompt: "Use the handy skill: write the session handoff and a copy-paste continue block.", tip: "Handy: writes the session handoff and a copy-paste continue block (the handy skill)." }];
   const send = (prompt) => () => {
     // Any pill sent: the suggestions go at once and come back with the next answer.
+    openMenu = null;
     clearSuggestions($);
     const fail = (err) => $.ui.toast("could not send the prompt: " + String((err && err.message) || err).slice(0, 160));
     // prompt.submit refuses a slash command: run it as the person typing it would.
@@ -727,18 +737,28 @@ function drawPills($, elements, isWorking, columns) {
     if (slash) $.command.run({ command: slash[1], args: slash[2] }).catch(fail);
     else $.prompt.submit({ text: prompt, asUser: true }).catch(fail);
   };
+  // A click on a group pill opens its menu, a second click closes it.
+  const toggle = (id) => () => {
+    openMenu = openMenu === id ? null : id;
+    $.ui.invalidate("ui.render");
+  };
+  // The level word shows from Moderate on (the usage row already shows the size); turns left only
+  // when few remain.
+  const left = cur ? turnsLeft(cur) : null;
+  const showLevel = !!cur && percent >= 25;
+  const showTurns = left !== null && left < TURNS_SHOW;
   const shownSuggestions = suggestions.length > 0 && !isWorking ? suggestions : [];
-  const hidden = hiddenPills(columns, !!cur, percent, list, shownSuggestions);
+  const hidden = hiddenPills(columns, showLevel || showTurns, percent, list, shownSuggestions);
   const children = [];
-  if (cur) {
+  if (cur && (showLevel || showTurns)) {
     const f = forecastFor(percent);
-    // "Moderate 34% · ≈14 turns left ▲": the level in its tint, then the pace in plain text.
-    const left = turnsLeft(cur);
+    // "Moderate 34% · ≈14 turns left ▲": the level in its tint, then the pace; under TURNS_WARN in amber.
     const arrow = trendArrow();
-    const paceText = (left !== null ? " · " + turnsText(left) : "") + (arrow ? " " + arrow : "");
+    const paceText = (showTurns ? (showLevel ? " · " : "") + turnsText(left) : "") + (arrow ? " " + arrow : "");
+    const paceProps = left !== null && left < TURNS_WARN ? { color: TURNS_WARN_COLOR, bold: true } : { dimColor: true };
     const weatherText = Box({ key: "weather", flexDirection: "row", flexShrink: 0, children: [
-      Text({ key: "lvl", color: WEATHER_TEXT[f.color] ?? f.color, bold: true, children: `${T.level[f.id]} ${T.percent(percent)}` }),
-      ...(paceText ? [Text({ key: "pace", dimColor: true, children: paceText })] : []),
+      ...(showLevel ? [Text({ key: "lvl", color: WEATHER_TEXT[f.color] ?? f.color, bold: true, children: `${T.level[f.id]} ${T.percent(percent)}` })] : []),
+      ...(paceText ? [Text({ key: "pace", ...paceProps, children: paceText })] : []),
     ] });
     // Past HANDOFF_FROM_PERCENT a short caption sits under it, kept to the weather label's width so the pills do not move.
     let weatherPart = weatherText;
@@ -749,6 +769,8 @@ function drawPills($, elements, isWorking, columns) {
     }
     // Hover the weather for what the context costs.
     children.push(Box({ key: "weather-wrap", flexShrink: 0, children: [weatherPart, hoverCard(Box, Text, weatherTip(cur), undefined, TIP_WIDTH + 4, undefined, 1)] }));
+  }
+  if (cur) {
     // Relay (new-session handoff) from HANDOFF_FROM_PERCENT: a normal button.
     if (percent >= HANDOFF_FROM_PERCENT) {
       const relayPress = () => {
@@ -763,10 +785,10 @@ function drawPills($, elements, isWorking, columns) {
   }
   for (const p of list) {
     if (hidden.has(p.label)) continue;
-    const button = Button({ key: "pill-" + p.label, variant: "secondary", onPress: send(promptOf1(p)), children: Text({ children: pillText(p) }) });
-    // A group opens its options on hover, as the "+N" pill does; a single pill shows what it sends.
+    const button = Button({ key: "pill-" + p.label, variant: "secondary", onPress: p.options ? toggle(p.label) : send(p.prompt), children: Text({ children: pillText(p) }) });
+    // A group opens its options on hover or click, as the "+N" pill does; a single pill shows what it sends.
     const extra = p.options
-      ? menuCard(Box, p.options.map((o) => Button({ key: "opt-" + p.label + "-" + o.label, variant: "secondary", onPress: send(o.prompt), children: Text({ children: o.label }) })), "left")
+      ? menuCard(Box, p.options.map((o) => Button({ key: "opt-" + p.label + "-" + o.label, variant: "secondary", onPress: send(o.prompt), children: Text({ children: o.label }) })), "left", openMenu === p.label)
       : hoverCard(Box, Text, p.tip ?? "Sends: " + p.prompt, undefined, TIP_WIDTH + 4, undefined, 1);
     children.push(Box({ key: "pill-wrap-" + p.label, flexShrink: 0, children: [button, extra] }));
   }
@@ -793,17 +815,14 @@ function drawPills($, elements, isWorking, columns) {
     shownSuggestions.forEach((s, i) => {
       if (hidden.has("sug-" + i)) items.push(Button({ key: "more-sug-" + i, variant: "secondary", onPress: send(s.prompt), children: Text({ children: "✦ " + s.label }) }));
     });
-    children.push(Box({ key: "more-wrap", flexShrink: 0, children: [Button({ key: "more-pill", variant: "secondary", onPress: () => {}, children: Text({ children: "+" + items.length + " ▾" }) }), menuCard(Box, items)] }));
+    children.push(Box({ key: "more-wrap", flexShrink: 0, children: [Button({ key: "more-pill", variant: "secondary", onPress: toggle("more"), children: Text({ children: "+" + items.length + " ▾" }) }), menuCard(Box, items, "right", openMenu === "more")] }));
   }
   return Box({ key: "skill-pills", flexDirection: "row", alignItems: "center", columnGap: 1, paddingX: 1, children });
 }
 
-// A pill's label ("brief ▾" for a group) and what a click on it sends (a group: its first option).
+// A pill's label: "explain ▾" for a group.
 function pillText(p) {
   return p.options ? p.label + " ▾" : p.label;
-}
-function promptOf1(p) {
-  return p.options ? p.options[0].prompt : p.prompt;
 }
 
 // Relay (new-session handoff): left of the context pill on the usage row, in the weather's color,
@@ -1066,7 +1085,9 @@ function gaugeOf(limit, now) {
   const when = left !== null ? duration(left) : "";
   const resetAt = left !== null && limit.kind === "five_hour" ? clockTime(resetMs) : "";
   const ageMs = limits.at > 0 ? now - limits.at : 0;
-  return { ageMs, resetMs, left, spanMs: span, kind: limit.kind, label: T.labels[limit.kind] ?? limit.kind, used, elapsed, tone, value: T.percent(Math.round(used)), when, resetAt };
+  // Where the window ends at the current pace, in percent; only once a tenth of it has passed.
+  const projected = elapsed !== null && elapsed >= 10 && used > 0 ? (used / elapsed) * 100 : null;
+  return { ageMs, resetMs, left, spanMs: span, kind: limit.kind, label: T.labels[limit.kind] ?? limit.kind, used, elapsed, projected, tone, value: T.percent(Math.round(used)), when, resetAt };
 }
 
 // 3h02m, 42 min, 2d23h (3h02 and 2j23h in French).
@@ -1361,6 +1382,7 @@ function gaugeTip(g) {
       const msToFull = (100 - g.used) / rate;
       if (msToFull < g.left) lines.push(`**At this pace** you would run out in **^^${duration(msToFull)}^^**, before the reset.`);
       else lines.push(`**At this pace** you would end near **^^${Math.min(100, Math.round(g.used + rate * g.left))}%^^** at the reset.`);
+      lines.push("The thin tick on the bar marks that end point (red at the end: you would run out).");
     }
   }
   if (g.ageMs > STALE_MS) lines.push(`**Last reading** ^^${ageText(g.ageMs)}^^ ago. It updates with your next message.`);
@@ -1443,6 +1465,8 @@ function textGauge(Box, Text, g) {
   return Box({ key: "bar", flexDirection: "row", children: Array.from({ length: TEXT_CELLS }, (_, i) => cell(i)) });
 }
 
+const PROJECTION_TICK = "rgba(160,160,160,0.95)";
+
 // Drawn gauge: solid bar up to the share used; the gap with elapsed time is hatched,
 // grey after the bar (margin left) or in the bar's color (ahead of time).
 function svgGauge(g, width = GAUGE.width) {
@@ -1464,6 +1488,12 @@ function svgGauge(g, width = GAUGE.width) {
   body += `<g clip-path="url(#${id}b)"><rect width="${Math.min(used, time).toFixed(1)}" height="${height}" fill="${color}"/>`;
   if (used > time) body += `<rect x="${time.toFixed(1)}" width="${(used - time).toFixed(1)}" height="${height}" fill="url(#${id}a)"/>`;
   body += `</g>`;
+  // Projection tick: where this window ends at the current pace. Past 100% it pins to the end in red.
+  if (g.projected !== null && g.projected > g.used + 2) {
+    const over = g.projected >= 100;
+    const x = Math.min(width - 2, (g.projected / 100) * width - 1);
+    body += `<rect x="${x.toFixed(1)}" width="2" height="${height}" fill="${over ? TONES.alert.svg : PROJECTION_TICK}"/>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${defs}<g clip-path="url(#${id}t)">${body}</g></svg>`;
 }
 
