@@ -28,7 +28,7 @@ To get updates later:
 
 | Plugin | What it does |
 |---|---|
-| `windows-health-audit` | Diagnoses Windows freezes, restarts and connectivity issues. Install with `/plugin install windows-health-audit@toolbox`, then invoke `/windows-health-audit:windows-health-audit`. For other agents, copy the [skill folder](plugins/windows-health-audit/skills/windows-health-audit) and follow the [installation guide](plugins/windows-health-audit/skills/windows-health-audit/INSTALL.md). |
+| `windows-health-audit` | Diagnoses Windows freezes, restarts and connectivity issues. Install with `/plugin install windows-health-audit@toolbox`, then invoke `/windows-health-audit:windows-health-audit`. For other agents, copy the [skill folder](windows-health-audit/skills/windows-health-audit) and follow the [installation guide](windows-health-audit/skills/windows-health-audit/INSTALL.md). |
 | `best-practices` | Applies Anthropic's guidance for current Claude models: Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5. Adds stop and scope rules to each session, asks before destructive shell commands, and adds skills for long runs, subagent audits, reviews, effort, and checks. |
 | `code-review-flow` | A code review process for agent-written code. Based on Anthropic's [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/). Adds skills to verify work, review with a vote of verifiers, run a security pass, cap review rounds, pick a risk tier, write PR bodies, and turn incidents into evals. |
 | `skill-pills` | A band above the prompt: quick-send pills, a new-session handoff, three suggested replies, and context and rate-limit pills. Forked from Token Weather Usage. |
@@ -38,7 +38,7 @@ To get updates later:
 
 An output style for chat replies. Install it and it is on: the style sets `force-for-plugin`, so it replaces your `outputStyle` setting while the plugin is enabled. To turn it off, disable the plugin.
 
-The rules are in [`output-styles/nutshell.md`](plugins/nutshell/output-styles/nutshell.md): lead with the result, plain words, explain a technical term the first time, link to files in place of pasting them, one question at a time, and full detail only on request.
+The rules are in [`output-styles/nutshell.md`](nutshell/output-styles/nutshell.md): lead with the result, plain words, explain a technical term the first time, link to files in place of pasting them, one question at a time, and full detail only on request.
 
 **Upgrading from stepack:** `nutshell` replaces the `cave-ste` voice of stepack. Uninstall stepack, remove its hooks and `STEPACK_DEFAULT_VOICE` from your settings, and remove an `outputStyle` that names a local copy of Cave STE.
 
@@ -49,11 +49,11 @@ The rules are in [`output-styles/nutshell.md`](plugins/nutshell/output-styles/nu
 
 ## best-practices
 
-**Each session:** A SessionStart hook loads [`rules.md`](plugins/best-practices/rules.md): continue without check-ins, no self-started review rounds, ask before destructive actions, keep `TASKS.md` on long runs, end with **Blocked on me / Changed / Found**, show check output before you say done, and mark unconfirmed claims.
+**Each session:** A SessionStart hook loads [`rules.md`](best-practices/rules.md): continue without check-ins, no self-started review rounds, ask before destructive actions, keep `TASKS.md` on long runs, end with **Blocked on me / Changed / Found**, show check output before you say done, and mark unconfirmed claims.
 
-**Per-model notes:** [`models.md`](plugins/best-practices/models.md) holds what differs by model: default effort, early-stop text, the Fable 5.2 code-ownership sentence, search and date lines, and harness notes. Skills read it. It is not loaded each session.
+**Per-model notes:** [`models.md`](best-practices/models.md) holds what differs by model: default effort, early-stop text, the Fable 5.2 code-ownership sentence, search and date lines, and harness notes. Skills read it. It is not loaded each session.
 
-**General rules:** [`principles.md`](plugins/best-practices/principles.md) holds model-neutral prompt-writing rules: the colleague test, reasons, examples, XML tags, long-document order, and positive wording. `/audit-prompts` reads it.
+**General rules:** [`principles.md`](best-practices/principles.md) holds model-neutral prompt-writing rules: the colleague test, reasons, examples, XML tags, long-document order, and positive wording. `/audit-prompts` reads it.
 
 **Before shell commands:** A PreToolUse hook asks you before `git push --force`, `git reset --hard`, `git clean -f`, `git branch -D`, and `rm -rf`. It asks even in auto mode.
 
@@ -109,7 +109,7 @@ A band above the prompt box, desktop app. It is a mod: a hooks module, with no s
 - **Weather caption and hover:** from 25% context a short note under the weather recommends a new session (orange from 50%, red from 75%). Hover the weather for what the context costs per message.
 - **Replaces Token Weather Usage:** the mod hides that plugin's row, so you can leave it installed.
 
-To develop it without installing: `claude --plugin-dir plugins/skill-pills`.
+To develop it without installing: `claude --plugin-dir skill-pills`.
 
 ## Maintaining
 

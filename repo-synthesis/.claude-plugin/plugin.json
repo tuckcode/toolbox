@@ -1,0 +1,10 @@
+{
+  "name": "repo-synthesis",
+  "displayName": "Repo Synthesis",
+  "version": "0.1.0",
+  "description": "Evidence-driven repository discovery, source audit, capability selection, architecture synthesis, and dependency evolution.",
+  "author": { "name": "tuckc13", "url": "https://github.com/tuckc13" },
+  "repository": "https://github.com/tuckc13/toolbox",
+  "license": "MIT",
+  "keywords": ["repository-research", "architecture", "dependencies", "source-audit", "harness-agnostic"]
+}

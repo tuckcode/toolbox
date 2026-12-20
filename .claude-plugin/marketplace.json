@@ -8,31 +8,31 @@
   "plugins": [
     {
       "name": "windows-health-audit",
-      "source": "./plugins/windows-health-audit",
+      "source": "./windows-health-audit",
       "description": "Read-only Windows stability, hardware and connectivity diagnostics.",
       "category": "workflow"
     },
     {
       "name": "best-practices",
-      "source": "./plugins/best-practices",
+      "source": "./best-practices",
       "description": "Anthropic's prompting and workflow guidance for current Claude models: stop rules, scope rules, destructive-command prompts, and skills for long runs, reviews, effort, and checks.",
       "category": "workflow"
     },
     {
       "name": "code-review-flow",
-      "source": "./plugins/code-review-flow",
+      "source": "./code-review-flow",
       "description": "A code review process for agent-written code, based on how the Claude Code team reviews: verify first, vote on findings, tag severity, cap rounds, scale approval by risk, and turn incidents into evals.",
       "category": "workflow"
     },
     {
       "name": "skill-pills",
-      "source": "./plugins/skill-pills",
+      "source": "./skill-pills",
       "description": "Quick-send pills above the prompt (handy, relay to a new session, follow-ups, three suggested replies) over context and rate-limit pills.",
       "category": "interface"
     },
     {
       "name": "nutshell",
-      "source": "./plugins/nutshell",
+      "source": "./nutshell",
       "description": "Short chat replies in plain, everyday words: the result first, then a few bullets. Files keep their own style.",
       "category": "writing"
     }

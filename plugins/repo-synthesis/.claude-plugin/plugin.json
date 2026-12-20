@@ -1,6 +1,0 @@
-{
-  "name": "repo-synthesis",
-  "version": "0.1.0",
-  "description": "Evidence-driven repository discovery, source audit, capability selection, architecture synthesis, and dependency evolution.",
-  "license": "MIT"
-}
