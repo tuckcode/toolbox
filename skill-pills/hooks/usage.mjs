@@ -1587,12 +1587,14 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
     blocks.push({ key: "context", tint: TINTS.context, parts, tip: tipLines.join("\n") });
   }
   // While the scene menu is open it takes the row: the other pills step aside so nothing wraps.
+  // They stay in the tree, hidden, so the row keeps its shape under the pointer.
   const menuOpen = desktop && withMenu && openMenu === "scene";
-  if (!menuOpen) for (const g of gauges) blocks.push(gaugeBlock(elements, mode, g, barWidth));
+  const firstHidden = blocks.length;
+  for (const g of gauges) blocks.push(gaugeBlock(elements, mode, g, barWidth));
   // The cache pill only shows when it matters: lapsing soon, missed or expired (with the cost to rewrite).
-  if (showCache && !menuOpen) blocks.push(cacheBlock(elements, mode, cacheNow));
+  if (showCache) blocks.push(cacheBlock(elements, mode, cacheNow));
   // Agents last, shown only while some run: the blocks before them stay in place.
-  if (agents.length > 0 && !menuOpen) {
+  if (agents.length > 0) {
     const parts = [];
     if (desktop) parts.push(icon(Svg, "i", "agents", ICON_COLORS.agents, T.icons.agents));
     parts.push(Text({ key: "v", bold: true, children: T.agents(agents.length) }));
@@ -1600,6 +1602,7 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
     blocks.push({ key: "agents", tint: TINTS.agents, parts, tip: agents.map((a) => `${a.type} · ${a.description}`).join("\n") });
   }
 
+  if (menuOpen) for (let i = firstHidden; i < blocks.length; i++) blocks[i].hidden = true;
   const row = (b) => ({ key: b.key, flexDirection: "row", columnGap: 1, alignItems: "center", children: b.parts });
   if (desktop) {
     // Pills: tinted, outlined, side by side. The app rounds a Box only through its border, and
@@ -1643,6 +1646,7 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
         borderStyle: "round",
         borderColor: b.tint[1],
         backgroundColor: b.tint[0],
+        ...(b.hidden ? { display: "none" } : {}),
       }),
     );
     // stretch: the relay box (lead) takes the height of the usage pills beside it.
@@ -2058,11 +2062,17 @@ function blendStops(stops, p) {
 // ---------- Scene menu ----------
 // A click on the context pill's numbers opens a small menu above it: blocks, volcano, basic, off.
 // A second click, or a pick, closes it. The pick is kept in the store for later sessions.
+let sceneToggledAt = 0;
 const SCENE_LABELS = { blocks: "blocks", volcano: "volcano", basic: "basic", off: "off" };
 
 function sceneMenu($, { Box, Text, Button }, tokens) {
   const open = openMenu === "scene";
   const toggle = () => {
+    // One click can reach the handler twice (the row redraws between press and release): a second
+    // call within 400 ms is the same click and would shut the menu it just opened.
+    const t = Date.now();
+    if (t - sceneToggledAt < 400) return;
+    sceneToggledAt = t;
     openMenu = open ? null : "scene";
     $.ui.invalidate("ui.render");
   };
@@ -2079,8 +2089,9 @@ function sceneMenu($, { Box, Text, Button }, tokens) {
     children: Text(name === sceneSetting ? { bold: true, color: SUGGEST_COLOR, children: "✓ " + SCENE_LABELS[name] } : { children: SCENE_LABELS[name] }),
   }));
   // Opens inline, in the row itself, right after the numbers: a floating card drew see-through over
-  // the pills above it. Shown only on a click, not on hover.
+  // the pills above it. Shown only on a click, not on hover. The choices are always in the tree,
+  // hidden while closed, so a click changes what shows, never the shape of the row.
   const pill = Button({ key: "scene-pill", plain: true, onPress: toggle, label: "Context scene", children: tokens });
-  if (!open) return Box({ key: "scene-wrap", flexShrink: 0, children: [pill] });
-  return Box({ key: "scene-wrap", flexShrink: 0, flexDirection: "row", columnGap: 1, alignItems: "center", children: [pill, Text({ key: "scene-title", dimColor: true, children: "scene:" }), ...items] });
+  const choices = Box({ key: "scene-choices", display: open ? "flex" : "none", flexDirection: "row", columnGap: 1, alignItems: "center", children: [Text({ key: "scene-title", dimColor: true, children: "scene:" }), ...items] });
+  return Box({ key: "scene-wrap", flexShrink: 0, flexDirection: "row", columnGap: 1, alignItems: "center", children: [pill, choices] });
 }
