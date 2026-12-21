@@ -647,6 +647,12 @@ const FOLLOW_UPS = [
     { label: "opinion", prompt: "What's your opinion?" },
     { label: "recap", prompt: "Recap the whole session so far." },
   ] },
+  { label: "improve", options: [
+    { label: "refactor", prompt: "Look for ways to make the code we touched in this session simpler without changing what it does: duplication, dead code, deep nesting, unclear names, and helpers that already exist elsewhere in the repo. List each change with its file and why it helps, ranked by payoff, and say what tests cover it. Then ask me which ones to make." },
+    { label: "audit", prompt: "Audit the work from this session for bugs, missed edge cases, security issues, and anything left unfinished or untested. For each finding give the file and line, how serious it is, and the fix. Rank them by severity. Don't change anything yet." },
+    { label: "brainstorm", prompt: "Brainstorm 4 or 5 different approaches to what we're working on, including at least one unconventional one. Give each a one-line trade-off, then say which you'd pick and why. Don't build anything yet." },
+    { label: "skill", prompt: "Turn what we just did into a reusable Claude Code skill: a SKILL.md with a clear name, a description that says when to use it, and the steps in order. Show it to me before you save it." },
+  ] },
 ];
 // Turns left shows only under this many, and in amber under TURNS_WARN.
 const TURNS_SHOW = 30;
@@ -694,7 +700,7 @@ const PX_NEW = 72;
 const PX_STAR = 14;
 const PX_MORE = 52;
 // Dropped in this order; the weather label, new and handy always stay.
-const DROP_ORDER = ["review", "explain", "sug-2", "sug-1", "sug-0", "next"];
+const DROP_ORDER = ["improve", "review", "explain", "sug-2", "sug-1", "sug-0", "next"];
 
 function hiddenPills(columns, hasWeather, percent, quick, suggested) {
   const hidden = new Set();
