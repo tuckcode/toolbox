@@ -452,6 +452,14 @@ export function register(on, options) {
     cacheEnv = await cacheEnvOf($);
     turnsKey = TURNS_PREFIX + (await $.session.id());
     await restoreTurns($);
+    // /scene picks the context scene; its choice, kept across sessions, wins over the scene option.
+    try {
+      const picked = await $.store.get(SCENE_KEY);
+      if (SCENES.includes(picked)) sceneSetting = picked;
+      await $.command.register({ name: "scene", description: "Context scene behind the band: blocks, volcano, basic or off" });
+    } catch {
+      // No store or commands here: the scene option stands.
+    }
     // Once ever, across sessions: the ringed icons open the details.
     try {
       if (!(await $.store.get(HOVER_HINT_KEY))) {
@@ -567,6 +575,15 @@ export function register(on, options) {
       // No reading: the line catches up at the end of the next prompt.
     }
     return result;
+  });
+
+  on("command.run", { command: "scene" }, async ($, e) => {
+    const pick = String(e.args ?? "").trim().toLowerCase();
+    if (!SCENES.includes(pick)) return { text: `Scene is ${sceneSetting}. Choose one: /scene ${SCENES.join(" | ")}` };
+    sceneSetting = pick;
+    await $.store.set(SCENE_KEY, pick);
+    $.ui.invalidate("ui.render");
+    return { text: pick === "off" ? "Context scene off." : `Context scene: ${pick}.` };
   });
 
   on("session.measure", async ($, e, next) => {
@@ -1761,7 +1778,9 @@ const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3
 // Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
 const SCENE_MIN_CLEAR = 430;
 let sceneOn = false;
-// The "scene" option (/config): blocks (default), volcano, basic or off.
+// The scene: the plugin option, or what /scene last picked (kept in the store across sessions).
+const SCENES = ["blocks", "volcano", "basic", "off"];
+const SCENE_KEY = "scene";
 let sceneSetting = "blocks";
 
 async function decideScene($, { Svg }, surface, columns) {

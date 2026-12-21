@@ -1,6 +1,6 @@
 {
   "name": "skill-pills",
-  "version": "0.13.3",
+  "version": "0.14.0",
   "description": "One band above the prompt: quick-send pills (handy, handoff, follow-ups) with the context weather docked left, over the usage pills",
   "author": {
     "name": "tuckc13",
@@ -18,7 +18,13 @@
       "type": "string",
       "title": "Context scene",
       "description": "Picture behind the band that fills as context grows: blocks, volcano, basic (a plain rising level), or off.",
-      "default": "blocks"
+      "default": "blocks",
+      "options": [
+        "blocks",
+        "volcano",
+        "basic",
+        "off"
+      ]
     }
   }
 }
