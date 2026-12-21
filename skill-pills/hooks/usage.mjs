@@ -1754,7 +1754,7 @@ const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3
 // Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
 const SCENE_MIN_CLEAR = 430;
 let sceneOn = false;
-// The "scene" option (/config): blocks (default) or off.
+// The "scene" option (/config): blocks (default), volcano, basic or off.
 let sceneSetting = "blocks";
 
 async function decideScene($, { Svg }, surface, columns) {
@@ -1765,7 +1765,8 @@ function sceneBox({ Box, Svg }, columns) {
   const cur = meter();
   if (!sceneOn || !cur) return null;
   const width = Math.round(columns * PX_PER_COLUMN);
-  const source = blocksSvg(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, SCENE_MIN_CLEAR) + 16);
+  const draw = { volcano: volcanoSvg, basic: basicSvg }[sceneSetting] ?? blocksSvg;
+  const source = draw(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, SCENE_MIN_CLEAR) + 16);
   // The app takes at most 131072 characters of markup: a very wide window skips the scene.
   if (source.length > 130000) return null;
   // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
@@ -1883,4 +1884,126 @@ function blocksSvg(percent, W, H, clearX) {
     `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
     `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
     `</defs><g mask="url(#m)">${pile}</g></svg>`;
+}
+
+// ---------- Volcano scene ----------
+// A volcano at the right end, its crater sealed by a black plug. From 15% the plug cracks and glows;
+// at 50% it blows and lava rivers start down the flanks; past 80% lava pools at the foot and spreads
+// left; at 90% it erupts. Drawn as in the prototype (900 x 78) scaled to the band's height.
+function volcanoSvg(percent, BW, BH, clearX) {
+  // Draw at the prototype's height, then scale: H is fixed, W keeps the band's aspect.
+  const H = 78, k = BH / H, W = Math.round(BW / k), p = percent;
+  clearX = clearX / k;
+  const curve = (pts, q) => { for (let i = 1; i < pts.length; i++) if (q <= pts[i][0]) { const [a, va] = pts[i - 1], [b, vb] = pts[i]; return va + (vb - va) * (q - a) / (b - a); } return pts[pts.length - 1][1]; };
+  const art = (() => {
+      const L = (p >= 90 ? 3 : p >= 75 ? 2 : p >= 50 ? 1 : 0), vx = W - 110, peak = 14, heat = Math.max(0, Math.min(1, (p - 20) / 75));
+      let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      // Catmull-Rom through points, as a smooth path
+      const smooth = (pts, close) => { let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`; const n = pts.length;
+        for (let i = 0; i < (close ? n : n - 1); i++) { const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+          const a = close || i > 0 ? p0 : p1, b = close || i < n - 2 ? p3 : p2;
+          d += `C${(p1[0] + (p2[0] - a[0]) / 6).toFixed(1)} ${(p1[1] + (p2[1] - a[1]) / 6).toFixed(1)} ${(p2[0] - (b[0] - p1[0]) / 6).toFixed(1)} ${(p2[1] - (b[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`; }
+        return d + (close ? "Z" : ""); };
+      // Mountain outline: rugged flanks, a broken crater rim
+      const half = (y) => 24 + (y - peak) / (H - peak) * 100;
+      const left = [], right = [];
+      for (let i = 0; i <= 8; i++) { const y = H - i * (H - peak) / 8; const j = i === 8 ? 0 : (rnd() - .5) * 7; left.push([vx - half(y) + j, y]); right.unshift([vx + half(y) + (i === 8 ? 0 : (rnd() - .5) * 7), y]); }
+      const rim = [[vx - 24, peak], [vx - 19, peak - 3], [vx - 13, peak + 1], [vx - 7, peak - 1], [vx - 1, peak + 3], [vx + 6, peak], [vx + 12, peak + 2], [vx + 18, peak - 2], [vx + 24, peak]];
+      const body = `M${left.map((q) => q.join(" ")).join(" L")} L${rim.map((q) => q.join(" ")).join(" L")} L${right.map((q) => q.join(" ")).join(" L")}Z`;
+      const rimLine = `M${rim.map((q) => q.join(" ")).join(" L")}`;
+      let s = `<defs>${sceneMask(W, H, clearX)}
+        <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1817"/><stop offset=".3" stop-color="#2c1d18"/><stop offset=".7" stop-color="#3a1e15"/><stop offset="1" stop-color="#150a08"/></linearGradient>
+        <radialGradient id="pool" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#fff2a8"/><stop offset=".35" stop-color="#ffb02e"/><stop offset=".8" stop-color="#e8400f"/><stop offset="1" stop-color="#8a1a06"/></radialGradient>
+        <radialGradient id="halo" cx="${vx / W * 100}%" cy="${peak / H * 100}%" r="35%"><stop offset="0" stop-color="#ff6a1f" stop-opacity="${((.2 + heat * .55) * curve([[0, 0], [15, 0], [50, 1], [100, 1]], p)).toFixed(3)}"/><stop offset="1" stop-color="#ff3a0f" stop-opacity="0"/></radialGradient>
+        <linearGradient id="lava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".3" stop-color="#ff9a1f"/><stop offset=".75" stop-color="#d8340c"/><stop offset="1" stop-color="#4a0c04"/></linearGradient>
+        <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+        <filter id="hot" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="1.4"/></filter></defs>`;
+      s += `<rect width="${W}" height="${H}" fill="url(#halo)"/><g mask="url(#m)">`;
+      // The volcano is always there, but asleep in the dark: barely visible at a new session, it comes
+      // into view as its own glow lights it up (fully by 50%)
+      const seen = 1, open = p >= 50, crack = Math.max(0, Math.min(1, (p - 15) / 35));
+      {
+      s += `<g opacity="${seen.toFixed(3)}">`;
+      // Mountain and its molten crater
+      s += `<path d="${body}" fill="url(#rock)"/>`;
+      if (open) s += `<path d="${smooth([[vx - 18, peak + 1], [vx - 6, peak - 1 - heat * 2], [vx + 8, peak - heat * 2], [vx + 18, peak], [vx + 8, peak + 4], [vx - 8, peak + 4]], true)}" fill="url(#pool)" opacity="${.5 + heat * .5}"/>`;
+      if (open) s += `<path d="${rimLine}" fill="none" stroke="#ff7a1f" stroke-width="3" filter="url(#hot)" opacity="${.35 + heat * .65}"><animate attributeName="opacity" values="${.35 + heat * .4};${.6 + heat * .4};${.35 + heat * .4}" dur="${2.4 - heat * 1.4}s" repeatCount="indefinite"/></path>`;
+      if (open) s += `<path d="${rimLine}" fill="none" stroke="#ffc46b" stroke-width=".9" opacity="${.4 + heat * .6}"/>`;
+      // Before 50%: the crater is sealed by a black plug of cooled rock. From 15% glowing cracks spread across it.
+      if (!open) {
+        const capPts = [[vx - 26, peak + 3], [vx - 20, peak - 3], [vx - 10, peak - 6], [vx + 2, peak - 7], [vx + 13, peak - 5], [vx + 22, peak - 2], [vx + 26, peak + 3]];
+        s += `<path d="${smooth(capPts, false)} L${vx + 30} ${peak + 8} L${vx - 30} ${peak + 8}Z" fill="#0c0a0a" stroke="#34302e" stroke-width=".8"/>`;
+        if (crack > 0) {
+          const cr = ["M" + vx + " " + (peak - 6) + " l-3 5 l2 4 l-4 6 l1 7 l-3 8", "M" + (vx + 2) + " " + (peak - 4) + " l5 4 l1 5 l6 5 l2 8", "M" + (vx - 12) + " " + (peak - 3) + " l-2 6 l-5 5 l0 6", "M" + (vx + 14) + " " + (peak - 3) + " l4 7 l-1 6 l5 6", "M" + (vx - 4) + " " + (peak + 2) + " l-8 3 l-4 7 l-6 4"];
+          const n = Math.ceil(crack * cr.length), len = 20 + crack * 30;
+          cr.slice(0, n).forEach((d, i) => {
+            s += `<path d="${d}" fill="none" stroke="#ff6a1f" stroke-width="2.2" filter="url(#hot)" stroke-dasharray="${len} 200" opacity="${.3 + crack * .7}"><animate attributeName="opacity" values="${.3 + crack * .5};${.6 + crack * .4};${.3 + crack * .5}" dur="${2.2 - crack}s" begin="${i * .3}s" repeatCount="indefinite"/></path>`;
+            s += `<path d="${d}" fill="none" stroke="#ffd36b" stroke-width=".7" stroke-dasharray="${len} 200" opacity="${.5 + crack * .5}"/>`;
+          });
+        }
+      }
+      // Just past 50%: the plug has blown, black chunks still flying off the top
+      if (open && p < 75) for (let i = 0; i < 7; i++) { const dx = (i - 3) * 16 + (rnd() - .5) * 8, up = 10 + rnd() * 14, t = (1.6 + rnd() * .8).toFixed(2), r = 1.6 + rnd() * 1.6;
+        s += `<path d="M${-r} 0 L0 ${-r} L${r} ${-r * .3} L${r * .6} ${r} L${-r * .8} ${r * .6}Z" fill="#141110" stroke="#ff7a1f" stroke-width=".5"><animateMotion path="M${vx} ${peak} Q${vx + dx / 2} ${peak - up * 2} ${vx + dx} ${peak + 20}" dur="${t}s" begin="${-i * .3}s" repeatCount="indefinite" rotate="auto"/></path>`; }
+      // Smoke: soft puffs that billow up and drift right, more and darker as heat grows
+      const puffs = Math.round(4 + heat * 18);
+      for (let i = 0; i < puffs; i++) {
+        const d = 3.5 + rnd() * 3, bg = (-rnd() * d).toFixed(2), r0 = 3 + rnd() * 3, r1 = r0 + 6 + heat * 10, sx = vx + (rnd() - .5) * 16, ex = sx - 10 - rnd() * (25 + heat * 30), shade = L >= 2 ? "#857b76" : "#9a908a";
+        s += `<circle cx="${sx}" cy="${peak}" r="${r0}" fill="${shade}" opacity="0" filter="url(#soft)"><animate attributeName="cy" values="${peak};${2 + rnd() * 6}" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/><animate attributeName="cx" values="${sx};${(sx + ex) / 2 - 4};${ex}" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/><animate attributeName="r" values="${r0};${r1}" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;${.55 + heat * .4};0" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/></circle>`;
+      }
+      // Lava rivers: wandering ribbons that widen and pool as they run down the slope
+      const river = (startX, side, len, wiggle) => {
+        const n = 12, ctr = [];
+        let frac = Math.abs(startX - vx) / 24, wob = rnd() * 6;
+        for (let i = 0; i <= n; i++) {
+          const t = i / n * len, y = peak + 3 + t * (H - peak - 3);
+          frac = Math.min(.92, frac + .02 + (rnd() - .35) * .06);
+          wob += .9 + rnd() * .6;
+          ctr.push([vx + side * half(y) * frac + Math.sin(wob) * wiggle * (0.4 + t), y]);
+        }
+        const L1 = [], R1 = [];
+        ctr.forEach(([x, y], i) => { const w = 1.4 + i * .28 + rnd() * .9; L1.push([x - w, y]); R1.unshift([x + w, y]); });
+        const tip = ctr[ctr.length - 1];
+        const shape = smooth([...L1, [tip[0], tip[1] + 2.5], ...R1], true);
+        return `<path d="${shape}" fill="#e2450f" filter="url(#hot)" opacity=".7"/><path d="${shape}" fill="url(#lava)"/><path d="${smooth(ctr, false)}" fill="none" stroke="#fff0a0" stroke-width=".9" opacity=".85" stroke-linecap="round"/>`;
+      };
+      const flows = [[], [[vx + 6, 1, .35, 2]], [[vx - 8, -1, 1, 3], [vx + 10, 1, .75, 3.5], [vx - 2, -1, .5, 2]], [[vx - 10, -1, .95, 4], [vx + 12, 1, 1, 4.5], [vx - 3, -1, .7, 3], [vx + 4, 1, .8, 3.5]]][L];
+      flows.forEach(([x, sd, ln, wg]) => (s += river(x, sd, ln, wg)));
+      // Eruption: lava bombs in arcs
+      if (L === 3) for (let i = 0; i < 14; i++) { const dx = (rnd() - .5) * 120, up = 20 + rnd() * 26, t = (1 + rnd()).toFixed(2); s += `<circle r="${1.2 + rnd() * 1.4}" fill="${i % 2 ? "#ffe27a" : "#ff6a1f"}"><animate attributeName="cx" values="${vx};${vx + dx / 2};${vx + dx}" dur="${t}s" repeatCount="indefinite"/><animate attributeName="cy" values="${peak};${peak - up};${peak + 30}" keyTimes="0;.45;1" keySplines=".2 .6 .4 1;.6 0 .8 .4" calcMode="spline" dur="${t}s" repeatCount="indefinite"/></circle>`; }
+      s += `</g>`;
+      }
+      // Floor: only once the rivers reach the base does lava pool there, then spread left from the foot
+      const reach = curve([[0, 0], [74, 0], [80, 90], [90, 220], [100, W * .62]], p);
+      if (reach > 0) {
+        const foot = vx - half(H) * .6, front = foot - reach, depth = curve([[74, 3], [80, 6], [90, 11], [100, 20]], p);
+        const top = []; for (let x = front; x <= vx + half(H) * .8; x += 18) { const t = (x - front) / Math.max(1, vx - front); top.push([x, H - depth * Math.min(1, .25 + t * 1.2) + (rnd() - .5) * (1.5 + heat * 2.5)]); }
+        top.unshift([front - 6, H]);
+        s += `<path d="${smooth(top, false)} L${vx + half(H) * .8} ${H} Z" fill="url(#lava)"><animate attributeName="opacity" values=".88;1;.88" dur="${2.6 - heat * 1.4}s" repeatCount="indefinite"/></path>`;
+        s += `<path d="${smooth(top.slice(1), false)}" fill="none" stroke="#ffe27a" stroke-width="1" opacity=".7"/>`;
+        let crust = ""; for (let k = 0; k < Math.round(reach / 30); k++) { const cx = front + 10 + rnd() * (reach - 10), cy = H - depth * .4 + rnd() * depth * .3, w = 5 + rnd() * 10; crust += `<path d="${smooth([[cx, cy], [cx + w * .5, cy - 1 - rnd() * 1.5], [cx + w, cy], [cx + w * .6, cy + 1.5], [cx + w * .1, cy + 1]], true)}" fill="#2a0d06" opacity=".75"/>`; }
+        s += crust;
+      }
+      return s + `</g>`;
+})();
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BW}" height="${BH}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMaxYMax meet">${art}</svg>`;
+}
+
+// The faint-under-the-pills mask, as the block scene uses: bright only right of clearX.
+function sceneMask(W, H, clearX) {
+  const a = Math.min(1, clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
+  return `<linearGradient id="mg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="${a}" stop-color="#fff" stop-opacity=".16"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#mg)"/></mask>`;
+}
+
+// ---------- Basic scene ----------
+// A plain tinted level that rises from the band's floor: its height is the share of the
+// auto-compact point used. Green, then amber from 50%, orange from 75%, red from 90%, with a crisp
+// top line so the level reads at a glance. Faint enough to sit under the pills, so it spans the band.
+function basicSvg(percent, W, H, clearX) {
+  const p = Math.max(0, Math.min(100, percent));
+  const color = p >= 90 ? "#e5484d" : p >= 75 ? "#f0883e" : p >= 50 ? "#e0b000" : "#3fa66b";
+  const y = +(H - (H * p) / 100).toFixed(1);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
+    `<linearGradient id="lvl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".38"/><stop offset="1" stop-color="${color}" stop-opacity=".12"/></linearGradient></defs>` +
+    `<rect x="0" y="${y}" width="${W}" height="${H - y}" fill="url(#lvl)"/><rect x="0" y="${y}" width="${W}" height="1.5" fill="${color}"/></svg>`;
 }
