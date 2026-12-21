@@ -702,6 +702,8 @@ const PX_WEATHER_NOTE = 220;
 const PX_NEW = 72;
 // The first row's estimated width at the last draw: the scene keeps its bright part to the right of it.
 let pillsPx = 0;
+// The usage row's estimated width at the last draw (desktop).
+let linePx = 0;
 const PX_STAR = 14;
 const PX_MORE = 52;
 // Dropped in this order; the weather label, new and handy always stay.
@@ -1530,8 +1532,10 @@ function gaugeWidthFor(columns, gauges, showCache) {
   if (agents.length > 0) { other += PX_PILL_CHROME + ICON_SIZE + PX_GAP + textPx(T.agents(agents.length)); count++; }
   other += PX_GAP * Math.max(0, count - 1);
   const each = Math.floor((columns * PX_PER_COLUMN - other) / gauges.length);
-  if (each < GAUGE_MIN) return 0;
-  return Math.min(GAUGE.width, each);
+  const bar = each < GAUGE_MIN ? 0 : Math.min(GAUGE.width, each);
+  // The usage row's estimated width: the scene keeps clear of it.
+  linePx = other + gauges.length * bar;
+  return bar;
 }
 
 function drawLine(elements, surface, bodyColumns, now, lead) {
@@ -1750,6 +1754,9 @@ function short(n) {
 // the scene option set to off. The pile is bright only to the right of the pills; under them it stays faint.
 const SCENE_HEIGHT = 64;
 const SCENE_CELL = 8;
+// Our rows sit inside the band's own bottom padding; the scene drops into it (in cells, negative is down)
+// so the pile stands on the band's edge rather than floating above it.
+const SCENE_DROP = -0.5;
 const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3d6be0", "#c43fb0", "#8a4be0"];
 // Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
 const SCENE_MIN_CLEAR = 430;
@@ -1766,11 +1773,12 @@ function sceneBox({ Box, Svg }, columns) {
   if (!sceneOn || !cur) return null;
   const width = Math.round(columns * PX_PER_COLUMN);
   const draw = { volcano: volcanoSvg, basic: basicSvg }[sceneSetting] ?? blocksSvg;
-  const source = draw(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, SCENE_MIN_CLEAR) + 16);
+  // Bright only right of both rows (the usage row's gauges have see-through fills, so art under them muddies the text).
+  const source = draw(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, linePx, SCENE_MIN_CLEAR) + 20);
   // The app takes at most 131072 characters of markup: a very wide window skips the scene.
   if (source.length > 130000) return null;
   // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
-  return Box({ key: "scene", position: "absolute", left: 0, bottom: 0, children: [Svg({ key: "scene-svg", source, alt: `Context ${cur.percent}%`, width, height: SCENE_HEIGHT, isInteractive: true })] });
+  return Box({ key: "scene", position: "absolute", left: 0, bottom: SCENE_DROP, children: [Svg({ key: "scene-svg", source, alt: `Context ${cur.percent}%`, width, height: SCENE_HEIGHT, isInteractive: true })] });
 }
 
 const piecePoints = (percent) => {
@@ -1879,7 +1887,7 @@ function blocksSvg(percent, W, H, clearX) {
   if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"><animate attributeName="fill-opacity" values=".12;.34;.12" dur="1s" repeatCount="indefinite"/></rect>`;
   const a = (clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
-    `<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="${a}" stop-color="#fff" stop-opacity=".16"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
+    `<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset="${a}" stop-color="#fff" stop-opacity=".06"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
     `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#fade)"/></mask>` +
     `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
     `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
@@ -1992,7 +2000,7 @@ function volcanoSvg(percent, BW, BH, clearX) {
 // The faint-under-the-pills mask, as the block scene uses: bright only right of clearX.
 function sceneMask(W, H, clearX) {
   const a = Math.min(1, clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
-  return `<linearGradient id="mg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="${a}" stop-color="#fff" stop-opacity=".16"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#mg)"/></mask>`;
+  return `<linearGradient id="mg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset="${a}" stop-color="#fff" stop-opacity=".06"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#mg)"/></mask>`;
 }
 
 // ---------- Basic scene ----------
