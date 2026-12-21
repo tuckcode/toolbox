@@ -1782,7 +1782,7 @@ function sceneBox({ Box, Svg }, columns) {
 }
 
 const piecePoints = (percent) => {
-  const pts = [[0, 10], [25, 40], [56, 100], [80, 165], [95, 215], [100, 235]];
+  const pts = [[0, 0], [25, 40], [56, 100], [80, 165], [95, 215], [100, 235]];
   const p = Math.max(0, Math.min(100, percent));
   for (let i = 1; i < pts.length; i++) {
     if (p <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + ((y1 - y0) * (p - x0)) / (x1 - x0); }
@@ -1891,8 +1891,9 @@ function blocksSvg(percent, W, H, clearX) {
   const ramp = (from, to) => `<stop offset="0" stop-color="#fff" stop-opacity="${from}"/><stop offset="${a}" stop-color="#fff" stop-opacity="${from}"/><stop offset="${b}" stop-color="#fff" stop-opacity="${to}"/><stop offset="1" stop-color="#fff" stop-opacity="${to}"/>`;
   const mask = (id, grad) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${grad})"/></mask>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    // Hover: a light sweep glides across the blocks (CSS :hover works because the Svg is drawn interactive).
-    `<style>.sweep{opacity:0}svg:hover .sweep{opacity:1;animation:sweep 1.3s linear infinite}@keyframes sweep{from{transform:translateX(-140px)}to{transform:translateX(${W}px)}}</style><defs>` +
+    // Hover, from CAPTION_FROM_PERCENT: a light sweep glides across the blocks (CSS :hover works because the
+    // Svg is drawn interactive). Below that the pile stays still.
+    (percent >= CAPTION_FROM_PERCENT ? `<style>.sweep{opacity:0}svg:hover .sweep{opacity:1;animation:sweep 1.3s linear infinite}@keyframes sweep{from{transform:translateX(-140px)}to{transform:translateX(${W}px)}}</style>` : "") + `<defs>` +
     `<g id="pile">${pile}</g>` +
     `<linearGradient id="fc" x1="0" y1="0" x2="1" y2="0">${ramp(0, 1)}</linearGradient><linearGradient id="fg" x1="0" y1="0" x2="1" y2="0">${ramp(1, 0)}</linearGradient>` +
     mask("mc", "fc") + mask("mg", "fg") +
@@ -1903,7 +1904,7 @@ function blocksSvg(percent, W, H, clearX) {
     `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
     `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
     `</defs><g mask="url(#mg)" opacity=".3"><use href="#pile" filter="url(#grey)"/></g><g mask="url(#mc)"><use href="#pile"/></g>` +
-    `<g mask="url(#shape)"><rect class="sweep" x="0" y="0" width="120" height="${H}" fill="url(#shine)"/></g></svg>`;
+    (percent >= CAPTION_FROM_PERCENT ? `<g mask="url(#shape)"><rect class="sweep" x="0" y="0" width="120" height="${H}" fill="url(#shine)"/></g>` : "") + `</svg>`;
 }
 
 // ---------- Volcano scene ----------
