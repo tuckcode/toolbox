@@ -1769,7 +1769,7 @@ function sceneBox({ Box, Svg }, columns) {
   // The app takes at most 131072 characters of markup: a very wide window skips the scene.
   if (source.length > 130000) return null;
   // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
-  return Box({ key: "scene", position: "absolute", left: 0, bottom: 0, children: [Svg({ key: "scene-svg", source, alt: `Context ${cur.percent}%`, width, height: SCENE_HEIGHT })] });
+  return Box({ key: "scene", position: "absolute", left: 0, bottom: 0, children: [Svg({ key: "scene-svg", source, alt: `Context ${cur.percent}%`, width, height: SCENE_HEIGHT, isInteractive: true })] });
 }
 
 const piecePoints = (percent) => {
@@ -1796,21 +1796,32 @@ function blocksSvg(percent, W, H, clearX) {
   for (const b of BASE) { let sh = b; for (let i = 0; i < 4; i++) { SHAPES.push(sh); sh = turn(sh); } }
   const height = new Array(cols).fill(0);
   const byColor = SCENE_COLORS.map(() => []);
-  const count = Math.round(piecePoints(percent) * cols / 112);
+  const count = Math.round(piecePoints(percent) * cols / 112), most = Math.round(piecePoints(100) * cols / 112);
+  const owner = new Map();
   for (let k = 0; k < count; k++) {
+    // Later pieces land messier, so the top edge turns jagged as the pile nears the ceiling.
+    const press = Math.max(0, Math.min(1, (k / most - 0.4) / 0.6));
     const sh = SHAPES[Math.floor(rnd() * SHAPES.length)], wd = Math.max(...sh.map((c) => c[0])) + 1;
     const ci = Math.floor(rnd() * SCENE_COLORS.length);
     const land = (x) => Math.max(...sh.map(([dx, dy]) => height[x + dx] - dy));
     // The lowest of a few right-leaning spots, so the pile stays fairly flat and tallest at the right.
     let x = 0, best = Infinity;
-    for (let t = 0; t < 7; t++) {
+    const tries = Math.max(2, Math.round(7 - 5 * press));
+    for (let t = 0; t < tries; t++) {
       const cx = Math.floor((cols - wd) * Math.pow(rnd(), 0.6));
-      const cost = land(cx) + (1 - cx / cols) * 3.2 + rnd() * 0.6;
+      const cost = land(cx) + (1 - cx / cols) * 3.2 + rnd() * (0.6 + 3.5 * press);
       if (cost < best) { best = cost; x = cx; }
     }
     const r = land(x);
     if (r + Math.max(...sh.map((c) => c[1])) >= rows - (final ? 0 : 1)) continue;
-    for (const [dx, dy] of sh) { byColor[ci].push([x + dx, r + dy]); height[x + dx] = Math.max(height[x + dx], r + dy + 1); }
+    for (const [dx, dy] of sh) { owner.set((x + dx) + "," + (r + dy), ci); height[x + dx] = Math.max(height[x + dx], r + dy + 1); }
+  }
+  // The top cell of each column shivers apart from the rest of the pile: the pressure building.
+  const isTop = (cx, cy) => cy === height[cx] - 1;
+  const topByColor = SCENE_COLORS.map(() => []);
+  for (const [key, ci] of owner) {
+    const [cx, cy] = key.split(",").map(Number);
+    (isTop(cx, cy) ? topByColor : byColor)[ci].push([cx, cy]);
   }
   // Each color is three paths: a dark rim, the face and a light bevel.
   const cellsSvg = (list, color) => {
@@ -1825,19 +1836,51 @@ function blocksSvg(percent, W, H, clearX) {
     return `<path d="${rim}" fill="${shade(color)}"/><path d="${face}" fill="${color}"/><path d="${hi}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".8"/>`;
   };
   let pile = SCENE_COLORS.map((color, i) => cellsSvg(byColor[i], color)).join("");
-  // From 80%: a piece falling over the right end, with a glow trail above it.
+  // Pressure: how hard the top edge glows and how fast it shivers, from 0 (calm) to 1 (about to top out).
+  const heat = Math.max(0, Math.min(1, (percent - 35) / 60));
+  const edge = percent >= 90 ? "#ff4a3c" : percent >= 75 ? "#ff9a3c" : "#ffd36b";
+  const beat = (1.8 - 1.3 * heat).toFixed(2) + "s";
+  const shiver = (0.4 + 0.9 * heat).toFixed(2);
+  const tops = SCENE_COLORS.map((color, i) => cellsSvg(topByColor[i], color)).join("");
+  pile += heat > 0
+    ? `<g>${tops}<animateTransform attributeName="transform" type="translate" values="0 0;0 -${shiver};0 0;0 -${(shiver / 2).toFixed(2)};0 0" dur="${beat}" repeatCount="indefinite"/></g>`
+    : tops;
+  // The jagged skyline, traced in a glow that pulses faster as the pile climbs.
+  if (heat > 0) {
+    let line = "", open = false;
+    for (let cx = 0; cx < cols; cx++) {
+      const X = +(x0 + cx * C).toFixed(1), Y = H - height[cx] * C;
+      if (height[cx] === 0) { open = false; continue; }
+      line += open ? `V${Y}H${X + C}` : `M${X} ${Y}H${X + C}`;
+      open = true;
+    }
+    const lo = (0.15 + 0.35 * heat).toFixed(2), hi = (0.45 + 0.55 * heat).toFixed(2);
+    pile += `<path d="${line}" fill="none" stroke="${edge}" stroke-width="3" stroke-linejoin="round" filter="url(#glow)" opacity="${lo}"><animate attributeName="opacity" values="${lo};${hi};${lo}" dur="${beat}" repeatCount="indefinite"/></path>`;
+    pile += `<path d="${line}" fill="none" stroke="${edge}" stroke-width=".9" opacity="${hi}"/>`;
+  }
+  // From 75%: sparks pop off the highest columns.
+  if (percent >= 75) {
+    const peaks = [...height.keys()].filter((cx) => height[cx] > 0 && (x0 + cx * C) > clearX).sort((a, b) => height[b] - height[a]).slice(0, percent >= 90 ? 9 : 5);
+    peaks.forEach((cx, i) => {
+      const X = +(x0 + cx * C + C / 2).toFixed(1), Y = H - height[cx] * C, d = (0.7 + (i % 4) * 0.3).toFixed(1);
+      pile += `<circle cx="${X}" cy="${Y}" r="1.1" fill="${edge}" opacity="0"><animate attributeName="cy" values="${Y};${Y - 6 - (i % 3) * 3}" dur="${d}s" begin="${(i * 0.23).toFixed(2)}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="${d}s" begin="${(i * 0.23).toFixed(2)}s" repeatCount="indefinite"/></circle>`;
+    });
+  }
+  // From 80%: a piece falling over the right end, with a glow trail above it. (Animated: the Svg is
+  // drawn interactive, which is what lets SMIL play in the desktop app.)
   if (percent >= 80) {
     const fx = cols - 9, top = Math.max(height[fx], height[fx + 1], height[fx + 2]);
     const fy = Math.min(rows - 2, top + 3);
     const trailH = H - (fy + 1) * C;
     pile += `<rect x="${x0 + fx * C}" y="0" width="${3 * C}" height="${trailH}" fill="url(#trail)"/>`;
-    pile += cellsSvg([[fx, fy], [fx + 1, fy], [fx + 2, fy], [fx + 1, fy + 1]], "#3fc7e6");
+    pile += `<g>${cellsSvg([[fx, fy], [fx + 1, fy], [fx + 2, fy], [fx + 1, fy + 1]], "#3fc7e6")}<animateTransform attributeName="transform" type="translate" values="0 -${(rows - fy) * C};0 0" dur="${percent >= 90 ? 1.4 : 2.6}s" repeatCount="indefinite"/></g>`;
   }
-  if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"/>`;
+  if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"><animate attributeName="fill-opacity" values=".12;.34;.12" dur="1s" repeatCount="indefinite"/></rect>`;
   const a = (clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
     `<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="${a}" stop-color="#fff" stop-opacity=".16"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
     `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#fade)"/></mask>` +
+    `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
     `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
     `</defs><g mask="url(#m)">${pile}</g></svg>`;
 }
