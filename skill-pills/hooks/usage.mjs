@@ -434,6 +434,7 @@ const RESERVED_COLUMNS = 2;
 
 export function register(on, options) {
   const language = options?.language;
+  sceneSetting = String(options?.scene ?? "blocks").toLowerCase();
 
   on("session.start", async ($, e, next) => {
     ticker?.cancel();
@@ -580,13 +581,15 @@ export function register(on, options) {
     if (props.hasSurvey) return next(e);
     const elements = $.ui.resolve(e);
     const now = await $.clock.now();
+    await decideScene($, elements, e.surface, props.bodyColumns);
     const pills = drawPills($, elements, !!props.isWorking, props.bodyColumns);
     const hasUsage = readings.length > 0 || limits.list.length > 0;
     const line = hasUsage ? drawLine(elements, e.surface, props.bodyColumns, now) : null;
     // Mods placed after us draw below our rows; an empty drawing adds no blank line.
     const below = await next(e);
     const rows = [pills, line, isBlank(below) ? null : below].filter(Boolean);
-    return elements.Box({ flexDirection: "column", rowGap: "xs", paddingTop: "xs", children: rows });
+    const scene = sceneBox(elements, props.bodyColumns);
+    return elements.Box({ flexDirection: "column", rowGap: "xs", paddingTop: "xs", children: scene ? [scene, ...rows] : rows });
   });
 
   // A new prompt makes the old suggestions stale.
@@ -697,6 +700,8 @@ const PX_ROW_PADDING = 16;
 const PX_WEATHER = 220;
 const PX_WEATHER_NOTE = 220;
 const PX_NEW = 72;
+// The first row's estimated width at the last draw: the scene keeps its bright part to the right of it.
+let pillsPx = 0;
 const PX_STAR = 14;
 const PX_MORE = 52;
 // Dropped in this order; the weather label, new and handy always stay.
@@ -727,6 +732,7 @@ function hiddenPills(columns, hasWeather, percent, quick, suggested) {
     if (total() <= room) break;
     if (widths.has(id)) hidden.add(id);
   }
+  pillsPx = total();
   return hidden;
 }
 
@@ -764,7 +770,7 @@ function drawPills($, elements, isWorking, columns) {
     const arrow = trendArrow();
     const paceText = (showTurns ? (showLevel ? " · " : "") + turnsText(left) : "") + (arrow ? " " + arrow : "");
     const paceProps = left !== null && left < TURNS_WARN ? { color: TURNS_WARN_COLOR, bold: true } : { dimColor: true };
-    const weatherText = Box({ key: "weather", flexDirection: "row", flexShrink: 0, children: [
+    const weatherText = Box({ key: "weather", flexDirection: "row", flexShrink: 0, ...(sceneOn ? { backgroundColor: "userMessageBackground", paddingX: 1 } : {}), children: [
       ...(showLevel ? [Text({ key: "lvl", color: WEATHER_TEXT[f.color] ?? f.color, bold: true, children: `${T.level[f.id]} ${T.percent(percent)}` })] : []),
       ...(paceText ? [Text({ key: "pace", ...paceProps, children: paceText })] : []),
     ] });
@@ -773,7 +779,7 @@ function drawPills($, elements, isWorking, columns) {
     if (percent >= CAPTION_FROM_PERCENT) {
       const note = contextNote(percent);
       const captionProps = { key: "weather-note", size: "caption", children: note.text };
-      weatherPart = Box({ key: "weather-col", flexDirection: "column", flexShrink: 0, children: [weatherText, Text(note.color ? { ...captionProps, color: note.color } : { ...captionProps, dimColor: true })] });
+      weatherPart = Box({ key: "weather-col", flexDirection: "column", flexShrink: 0, ...(sceneOn ? { backgroundColor: "userMessageBackground", paddingX: 1 } : {}), children: [weatherText, Text(note.color ? { ...captionProps, color: note.color } : { ...captionProps, dimColor: true })] });
     }
     // Hover the weather for what the context costs.
     children.push(Box({ key: "weather-wrap", flexShrink: 0, children: [weatherPart, hoverCard(Box, Text, weatherTip(cur), undefined, TIP_WIDTH + 4, undefined, 1)] }));
@@ -1736,4 +1742,102 @@ function short(n) {
   if (n >= 100_000) return `${Math.round(n / 1_000)}k`;
   if (n >= 1_000) return `${+(n / 1_000).toFixed(1)}k`;
   return String(n);
+}
+
+// ---------- Blocks scene ----------
+// Desktop only: a falling-block pile drawn behind the band that grows as the context nears the
+// auto-compact point. Pieces are generic four-cell shapes with random colors. Off with
+// the scene option set to off. The pile is bright only to the right of the pills; under them it stays faint.
+const SCENE_HEIGHT = 64;
+const SCENE_CELL = 8;
+const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3d6be0", "#c43fb0", "#8a4be0"];
+// Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
+const SCENE_MIN_CLEAR = 430;
+let sceneOn = false;
+// The "scene" option (/config): blocks (default) or off.
+let sceneSetting = "blocks";
+
+async function decideScene($, { Svg }, surface, columns) {
+  sceneOn = surface === "desktop" && !!Svg && !!meter() && !!columns && sceneSetting !== "off";
+}
+
+function sceneBox({ Box, Svg }, columns) {
+  const cur = meter();
+  if (!sceneOn || !cur) return null;
+  const width = Math.round(columns * PX_PER_COLUMN);
+  const source = blocksSvg(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, SCENE_MIN_CLEAR) + 16);
+  // The app takes at most 131072 characters of markup: a very wide window skips the scene.
+  if (source.length > 130000) return null;
+  // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
+  return Box({ key: "scene", position: "absolute", left: 0, bottom: 0, children: [Svg({ key: "scene-svg", source, alt: `Context ${cur.percent}%`, width, height: SCENE_HEIGHT })] });
+}
+
+const piecePoints = (percent) => {
+  const pts = [[0, 10], [25, 40], [56, 100], [80, 165], [95, 215], [100, 235]];
+  const p = Math.max(0, Math.min(100, percent));
+  for (let i = 1; i < pts.length; i++) {
+    if (p <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + ((y1 - y0) * (p - x0)) / (x1 - x0); }
+  }
+  return pts[pts.length - 1][1];
+};
+
+// The rim of a block: its color at 70%.
+const shade = (hex) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.7).toString(16).padStart(2, "0")).join("");
+
+function blocksSvg(percent, W, H, clearX) {
+  const C = SCENE_CELL, cols = Math.floor(W / C), rows = Math.floor((H - 2) / C), x0 = (W - cols * C) / 2;
+  const final = percent >= 90;
+  // Same seed every draw: the pile keeps its shape and only grows.
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const BASE = [[[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [0, 1]], [[0, 0], [1, 0], [2, 0], [2, 1]]];
+  const turn = (sh) => { const r = sh.map(([x, y]) => [y, -x]); const mx = Math.min(...r.map((c) => c[0])), my = Math.min(...r.map((c) => c[1])); return r.map(([x, y]) => [x - mx, y - my]); };
+  const SHAPES = [];
+  for (const b of BASE) { let sh = b; for (let i = 0; i < 4; i++) { SHAPES.push(sh); sh = turn(sh); } }
+  const height = new Array(cols).fill(0);
+  const byColor = SCENE_COLORS.map(() => []);
+  const count = Math.round(piecePoints(percent) * cols / 112);
+  for (let k = 0; k < count; k++) {
+    const sh = SHAPES[Math.floor(rnd() * SHAPES.length)], wd = Math.max(...sh.map((c) => c[0])) + 1;
+    const ci = Math.floor(rnd() * SCENE_COLORS.length);
+    const land = (x) => Math.max(...sh.map(([dx, dy]) => height[x + dx] - dy));
+    // The lowest of a few right-leaning spots, so the pile stays fairly flat and tallest at the right.
+    let x = 0, best = Infinity;
+    for (let t = 0; t < 7; t++) {
+      const cx = Math.floor((cols - wd) * Math.pow(rnd(), 0.6));
+      const cost = land(cx) + (1 - cx / cols) * 3.2 + rnd() * 0.6;
+      if (cost < best) { best = cost; x = cx; }
+    }
+    const r = land(x);
+    if (r + Math.max(...sh.map((c) => c[1])) >= rows - (final ? 0 : 1)) continue;
+    for (const [dx, dy] of sh) { byColor[ci].push([x + dx, r + dy]); height[x + dx] = Math.max(height[x + dx], r + dy + 1); }
+  }
+  // Each color is three paths: a dark rim, the face and a light bevel.
+  const cellsSvg = (list, color) => {
+    if (list.length === 0) return "";
+    let rim = "", face = "", hi = "";
+    for (const [cx, cy] of list) {
+      const X = +(x0 + cx * C).toFixed(1), Y = H - (cy + 1) * C;
+      rim += `M${X + 0.4} ${Y + 0.4}h${C - 0.8}v${C - 0.8}h${-(C - 0.8)}z`;
+      face += `M${X + 1.6} ${Y + 1.6}h${C - 3.2}v${C - 3.2}h${-(C - 3.2)}z`;
+      hi += `M${X + 1.8} ${Y + C - 2.4}V${Y + 1.8}H${X + C - 2.4}`;
+    }
+    return `<path d="${rim}" fill="${shade(color)}"/><path d="${face}" fill="${color}"/><path d="${hi}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".8"/>`;
+  };
+  let pile = SCENE_COLORS.map((color, i) => cellsSvg(byColor[i], color)).join("");
+  // From 80%: a piece falling over the right end, with a glow trail above it.
+  if (percent >= 80) {
+    const fx = cols - 9, top = Math.max(height[fx], height[fx + 1], height[fx + 2]);
+    const fy = Math.min(rows - 2, top + 3);
+    const trailH = H - (fy + 1) * C;
+    pile += `<rect x="${x0 + fx * C}" y="0" width="${3 * C}" height="${trailH}" fill="url(#trail)"/>`;
+    pile += cellsSvg([[fx, fy], [fx + 1, fy], [fx + 2, fy], [fx + 1, fy + 1]], "#3fc7e6");
+  }
+  if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"/>`;
+  const a = (clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
+    `<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="${a}" stop-color="#fff" stop-opacity=".16"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
+    `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#fade)"/></mask>` +
+    `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
+    `</defs><g mask="url(#m)">${pile}</g></svg>`;
 }

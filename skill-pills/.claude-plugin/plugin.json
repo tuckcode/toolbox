@@ -1,6 +1,6 @@
 {
   "name": "skill-pills",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "One band above the prompt: quick-send pills (handy, handoff, follow-ups) with the context weather docked left, over the usage pills",
   "author": {
     "name": "tuckc13",
@@ -13,6 +13,12 @@
       "title": "Language",
       "description": "Labels in English (en) or French (fr), or auto.",
       "default": "auto"
+    },
+    "scene": {
+      "type": "string",
+      "title": "Context scene",
+      "description": "Picture behind the band that fills as context grows: blocks, or off.",
+      "default": "blocks"
     }
   }
 }
