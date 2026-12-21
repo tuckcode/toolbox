@@ -1997,11 +1997,13 @@ function sceneMask(W, H, clearX) {
 
 // ---------- Basic scene ----------
 // A plain tinted level that rises from the band's floor: its height is the share of the
-// auto-compact point used. Green, then amber from 50%, orange from 75%, red from 90%, with a crisp
+// auto-compact point used. Hidden below 50%, then amber, orange from 75%, red from 90%, with a crisp
 // top line so the level reads at a glance. Faint enough to sit under the pills, so it spans the band.
 function basicSvg(percent, W, H, clearX) {
   const p = Math.max(0, Math.min(100, percent));
-  const color = p >= 90 ? "#e5484d" : p >= 75 ? "#f0883e" : p >= 50 ? "#e0b000" : "#3fa66b";
+  // Nothing below HANDOFF_FROM_PERCENT: the level shows when the level word and % do.
+  if (p < HANDOFF_FROM_PERCENT) return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"/>`;
+  const color = p >= 90 ? "#e5484d" : p >= 75 ? "#f0883e" : "#e0b000";
   const y = +(H - (H * p) / 100).toFixed(1);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
     `<linearGradient id="lvl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".38"/><stop offset="1" stop-color="${color}" stop-opacity=".12"/></linearGradient></defs>` +
