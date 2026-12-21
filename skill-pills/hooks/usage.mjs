@@ -382,7 +382,7 @@ let agentsKey = "";
 
 const SEP = "│";
 const TEXT_CELLS = 6;
-const GAUGE = { width: 104, height: 9 };
+const GAUGE = { width: 64, height: 9 };
 const TONES = {
   calm: { svg: "#3fa66b", text: "green" },
   // The theme's "yellow" is bright yellow in the app, unreadable on the yellow pill: a deep amber.
@@ -615,7 +615,12 @@ const NEW_OUTLINE = "#e0b000";
 // The weather label in lighter shades where the theme's blue and magenta are hard to read on dark.
 const WEATHER_TEXT = LEVEL_HEX;
 // What relay sends: Claude asks what to carry over, then starts a fresh session with only that.
-const RELAY_PROMPT = "Start a new session with a handoff of this work. First ask me, as a multiple-choice question, what the handoff should include (for example: decisions and why, open items, files and branches, test status, next steps). Then start the new session fresh, not as a copy of this conversation, with a brief holding only what I picked.";
+const RELAY_PROMPT = "Start a new session with a handoff of this work. Do not ask me what to include; judge it from where this conversation went. First write a catch-up file for this session (what was covered, decisions and why, open items, files changed, test status) in the repo's docs, or in the scratchpad if the repo has no fitting place. If I named a task for the new session, give it a brief with the facts that task needs plus the file path. Otherwise give it only a 3 to 5 line overview of this session plus the file path. Start it fresh, not as a copy of this conversation.";
+// Relay fills the prompt box instead of sending: the person presses Enter, so the turn is their own
+// message and the app lets Claude start a session from it (a pill-submitted prompt counts as automated).
+function fillRelay($) {
+  $.prompt.fill({ text: RELAY_PROMPT, mode: "replace" }).catch((err) => $.ui.toast("could not fill the prompt: " + String((err && err.message) || err).slice(0, 160)));
+}
 // Fill a pill takes under the pointer: the same color, stronger.
 const hoverFill = (fill) => fill.replace("0.16)", "0.34)");
 // Ring around the handoff pill, in the weather's color: [fill, outline].
@@ -769,14 +774,11 @@ function drawPills($, elements, isWorking, columns) {
   if (cur) {
     // Relay (new-session handoff) from HANDOFF_FROM_PERCENT: a normal button.
     if (percent >= HANDOFF_FROM_PERCENT) {
-      const relayPress = () => {
-        clearSuggestions($);
-        $.prompt.submit({ text: RELAY_PROMPT, asUser: true }).catch((err) => $.ui.toast("could not send the prompt: " + String((err && err.message) || err).slice(0, 160)));
-      };
+      const relayPress = () => fillRelay($);
       // "new ↗": the app's primary button, filled in its accent color and the size of the other pills.
       // (A mod can't color the edge of the desktop's native button; an outline around it never lined up.)
       const label = Button({ key: "pill-handoff", variant: "primary", onPress: relayPress, children: Text({ children: "new ↗" }) });
-      children.push(Box({ key: "relay-wrap", flexShrink: 0, children: [label, hoverCard(Box, Text, "Start a new session with a handoff. Claude asks what to include first.", undefined, TIP_WIDTH + 4, undefined, 1)] }));
+      children.push(Box({ key: "relay-wrap", flexShrink: 0, children: [label, hoverCard(Box, Text, "Start a new session with a handoff. It gets a short brief and a catch-up file.", undefined, TIP_WIDTH + 4, undefined, 1)] }));
     }
   }
   for (const p of list) {
@@ -785,7 +787,7 @@ function drawPills($, elements, isWorking, columns) {
     // A group opens its options on hover or click, as the "+N" pill does; a single pill shows what it sends.
     const extra = p.options
       ? menuCard(Box, p.options.map((o) => Button({ key: "opt-" + p.label + "-" + o.label, variant: "secondary", onPress: send(o.prompt), children: Text({ children: o.label }) })), "left", openMenu === p.label)
-      : hoverCard(Box, Text, p.tip ?? "Sends: " + p.prompt, undefined, TIP_WIDTH + 4, undefined, 1);
+      : hoverCard(Box, Text, p.tip ?? p.prompt, undefined, TIP_WIDTH + 4, undefined, 1);
     children.push(Box({ key: "pill-wrap-" + p.label, flexShrink: 0, children: [button, extra] }));
   }
   // Haiku's suggested replies, after a divider, ringed in clay orange. Hover shows the full reply.
@@ -831,10 +833,7 @@ function drawRelay($, elements) {
   if (!cur || cur.percent < HANDOFF_FROM_PERCENT) return null;
   const f = forecastFor(cur.percent);
   const ring = SKY_RINGS[f.color] ?? SKY_RINGS.cyan;
-  const onPress = () => {
-    clearSuggestions($);
-    $.prompt.submit({ text: RELAY_PROMPT, asUser: true }).catch((err) => $.ui.toast("could not send the prompt: " + String((err && err.message) || err).slice(0, 160)));
-  };
+  const onPress = () => fillRelay($);
   // Built like the usage pills (round border, tint, no padding up or down), so it is their height.
   // The click is a chrome-free button inside it: no grey body, no link underline.
   return Box({
@@ -849,7 +848,7 @@ function drawRelay($, elements) {
     backgroundColor: ring[0],
     children: [
       Button({ key: "pill-handoff", plain: true, onPress, children: Text({ bold: true, children: "relay" }) }),
-      hoverCard(Box, Text, "Start a new session with a handoff." + String.fromCharCode(10) + "Claude asks what to include first.", undefined, TIP_WIDTH + 4, 3),
+      hoverCard(Box, Text, "Start a new session with a handoff." + String.fromCharCode(10) + "It gets a short brief and a catch-up file.", undefined, TIP_WIDTH + 4, 3),
     ],
   });
 }
@@ -1514,7 +1513,7 @@ function gaugeWidthFor(columns, gauges, showCache) {
     if (g.when) other += PX_GAP + SMALL_ICON + textPx(g.when);
     count++;
   }
-  if (showCache) { other += 160; count++; }
+  if (showCache) { other += 230; count++; }
   if (agents.length > 0) { other += PX_PILL_CHROME + ICON_SIZE + PX_GAP + textPx(T.agents(agents.length)); count++; }
   other += PX_GAP * Math.max(0, count - 1);
   const each = Math.floor((columns * PX_PER_COLUMN - other) / gauges.length);
