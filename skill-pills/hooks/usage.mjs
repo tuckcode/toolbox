@@ -1886,7 +1886,7 @@ function blocksSvg(percent, W, H, clearX) {
   }
   if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"><animate attributeName="fill-opacity" values=".12;.34;.12" dur="1s" repeatCount="indefinite"/></rect>`;
   const a = (clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
-  // Two copies of one pile: full color in the open space right of the rows, and a dim grey one under
+  // Two copies of one pile: full color in the open space right of the rows, and a faint grey one (15%) under
   // the rows, so the pile's height reads across the whole band without fighting the text.
   const ramp = (from, to) => `<stop offset="0" stop-color="#fff" stop-opacity="${from}"/><stop offset="${a}" stop-color="#fff" stop-opacity="${from}"/><stop offset="${b}" stop-color="#fff" stop-opacity="${to}"/><stop offset="1" stop-color="#fff" stop-opacity="${to}"/>`;
   const mask = (id, grad) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${grad})"/></mask>`;
@@ -1903,7 +1903,7 @@ function blocksSvg(percent, W, H, clearX) {
     `<linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
     `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
     `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
-    `</defs><g mask="url(#mg)" opacity=".3"><use href="#pile" filter="url(#grey)"/></g><g mask="url(#mc)"><use href="#pile"/></g>` +
+    `</defs><g mask="url(#mg)" opacity=".15"><use href="#pile" filter="url(#grey)"/></g><g mask="url(#mc)"><use href="#pile"/></g>` +
     (percent >= CAPTION_FROM_PERCENT ? `<g mask="url(#shape)"><rect class="sweep" x="0" y="0" width="120" height="${H}" fill="url(#shine)"/></g>` : "") + `</svg>`;
 }
 
