@@ -452,13 +452,12 @@ export function register(on, options) {
     cacheEnv = await cacheEnvOf($);
     turnsKey = TURNS_PREFIX + (await $.session.id());
     await restoreTurns($);
-    // /scene picks the context scene; its choice, kept across sessions, wins over the scene option.
+    // The scene picked from the context pill's menu, kept across sessions, wins over the scene option.
     try {
       const picked = await $.store.get(SCENE_KEY);
       if (SCENES.includes(picked)) sceneSetting = picked;
-      await $.command.register({ name: "scene", description: "Context scene behind the band: blocks, volcano, basic or off" });
     } catch {
-      // No store or commands here: the scene option stands.
+      // No store here: the scene option stands.
     }
     // Once ever, across sessions: the ringed icons open the details.
     try {
@@ -577,15 +576,6 @@ export function register(on, options) {
     return result;
   });
 
-  on("command.run", { command: "scene" }, async ($, e) => {
-    const pick = String(e.args ?? "").trim().toLowerCase();
-    if (!SCENES.includes(pick)) return { text: `Scene is ${sceneSetting}. Choose one: /scene ${SCENES.join(" | ")}` };
-    sceneSetting = pick;
-    await $.store.set(SCENE_KEY, pick);
-    $.ui.invalidate("ui.render");
-    return { text: pick === "off" ? "Context scene off." : `Context scene: ${pick}.` };
-  });
-
   on("session.measure", async ($, e, next) => {
     if (e.changed.includes("rateLimits") && e.rateLimits.length > 0) await shareLimits($, e.rateLimits);
     if (e.cost) cost = e.cost.usd;
@@ -601,7 +591,7 @@ export function register(on, options) {
     await decideScene($, elements, e.surface, props.bodyColumns);
     const pills = drawPills($, elements, !!props.isWorking, props.bodyColumns);
     const hasUsage = readings.length > 0 || limits.list.length > 0;
-    const line = hasUsage ? drawLine(elements, e.surface, props.bodyColumns, now) : null;
+    const line = hasUsage ? drawLine(elements, e.surface, props.bodyColumns, now, undefined, $, true) : null;
     // Mods placed after us draw below our rows; an empty drawing adds no blank line.
     const below = await next(e);
     const rows = [pills, line, isBlank(below) ? null : below].filter(Boolean);
@@ -1555,7 +1545,7 @@ function gaugeWidthFor(columns, gauges, showCache) {
   return bar;
 }
 
-function drawLine(elements, surface, bodyColumns, now, lead) {
+function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false) {
   const { Box, Text, Svg } = elements;
   const desktop = surface === "desktop" && !!Svg;
   const columns = bodyColumns ?? 80;
@@ -1583,7 +1573,8 @@ function drawLine(elements, surface, bodyColumns, now, lead) {
       : Text({ key: "icon", color: LEVEL_HEX[f.color], bold: true, children: f.icon });
     const parts = [icon];
     if (desktop) parts.push(Svg({ key: "ctxbar", source: contextBarSvg(cur, f.color), alt: title, width: CTX_BAR, height: GAUGE.height }));
-    parts.push(Text({ key: "tokens", bold: true, children: `${short(cur.tokens)} / ${short(cur.window)}` }));
+    const tokens = Text({ key: "tokens", bold: true, children: `${short(cur.tokens)} / ${short(cur.window)}` });
+    parts.push(desktop && elements.Button && withMenu ? sceneMenu($, elements, tokens) : tokens);
     // A single reading draws no trend: the bars wait for the second turn.
     if (readings.length >= 2) {
       // In the app the per-turn chart lives in the hover card ("Last N turns"); the terminal keeps it inline.
@@ -1777,8 +1768,10 @@ const SCENE_DROP = -0.5;
 const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3d6be0", "#c43fb0", "#8a4be0"];
 // Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
 const SCENE_MIN_CLEAR = 430;
+// The scene's bright part never gets narrower than this, whatever the rows are estimated to take.
+const SCENE_MIN_ROOM = 150;
 let sceneOn = false;
-// The scene: the plugin option, or what /scene last picked (kept in the store across sessions).
+// The scene: the plugin option, or what the context pill's menu last picked (kept in the store across sessions).
 const SCENES = ["blocks", "volcano", "basic", "off"];
 const SCENE_KEY = "scene";
 let sceneSetting = "blocks";
@@ -1793,7 +1786,10 @@ function sceneBox({ Box, Svg }, columns) {
   const width = Math.round(columns * PX_PER_COLUMN);
   const draw = { volcano: volcanoSvg, basic: basicSvg }[sceneSetting] ?? blocksSvg;
   // Bright only right of both rows (the usage row's gauges have see-through fills, so art under them muddies the text).
-  const source = draw(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, linePx, SCENE_MIN_CLEAR) + 20);
+  // The row widths are generous estimates: on a narrow band they can claim the whole width, so the
+  // scene always keeps at least SCENE_MIN_ROOM px at the right end.
+  const clear = Math.min(Math.max(pillsPx, linePx, SCENE_MIN_CLEAR) + 20, width - SCENE_MIN_ROOM);
+  const source = draw(cur.percent, width, SCENE_HEIGHT, clear);
   // The app takes at most 131072 characters of markup: a very wide window skips the scene.
   if (source.length > 130000) return null;
   // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
@@ -2055,4 +2051,45 @@ function blendStops(stops, p) {
   const [a, ca] = stops[i - 1], [b, cb] = stops[i];
   const t = Math.max(0, Math.min(1, (p - a) / (b - a)));
   return "#" + [1, 3, 5].map((k) => Math.round(parseInt(ca.slice(k, k + 2), 16) * (1 - t) + parseInt(cb.slice(k, k + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+}
+
+// ---------- Scene menu ----------
+// A click on the context pill's numbers opens a small menu above it: blocks, volcano, basic, off.
+// A second click, or a pick, closes it. The pick is kept in the store for later sessions.
+const SCENE_LABELS = { blocks: "blocks", volcano: "volcano", basic: "basic", off: "off" };
+
+function sceneMenu($, { Box, Text, Button }, tokens) {
+  const open = openMenu === "scene";
+  const toggle = () => {
+    openMenu = open ? null : "scene";
+    $.ui.invalidate("ui.render");
+  };
+  const pick = (name) => () => {
+    sceneSetting = name;
+    openMenu = null;
+    $.store.set(SCENE_KEY, name).catch(() => {});
+    $.ui.invalidate("ui.render");
+  };
+  const items = SCENES.map((name) => Button({
+    key: "scene-" + name,
+    variant: "secondary",
+    onPress: pick(name),
+    children: Text(name === sceneSetting ? { bold: true, color: SUGGEST_COLOR, children: "✓ " + SCENE_LABELS[name] } : { children: SCENE_LABELS[name] }),
+  }));
+  // Opens upward: below the usage row is the prompt box. Shown only on a click, not on hover.
+  const card = Box({
+    position: "absolute",
+    bottom: 1,
+    left: 0,
+    display: open ? "flex" : "none",
+    flexDirection: "row",
+    columnGap: 1,
+    paddingX: 1,
+    paddingY: 1,
+    borderStyle: "round",
+    borderColor: CARD.line,
+    backgroundColor: CARD.back,
+    children: [Text({ key: "scene-title", dimColor: true, children: "scene" }), ...items],
+  });
+  return Box({ key: "scene-wrap", flexShrink: 0, children: [Button({ key: "scene-pill", plain: true, onPress: toggle, label: "Context scene", children: tokens }), card] });
 }
