@@ -382,7 +382,7 @@ let agentsKey = "";
 
 const SEP = "│";
 const TEXT_CELLS = 6;
-const GAUGE = { width: 64, height: 9 };
+const GAUGE = { width: 40, height: 9 };
 const TONES = {
   calm: { svg: "#3fa66b", text: "green" },
   // The theme's "yellow" is bright yellow in the app, unreadable on the yellow pill: a deep amber.
