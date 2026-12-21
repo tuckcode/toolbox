@@ -1586,11 +1586,13 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
     if (desktop && avgDelta()) tipLines.push("The faint end of the bar: where the next message will likely put you.");
     blocks.push({ key: "context", tint: TINTS.context, parts, tip: tipLines.join("\n") });
   }
-  for (const g of gauges) blocks.push(gaugeBlock(elements, mode, g, barWidth));
+  // While the scene menu is open it takes the row: the other pills step aside so nothing wraps.
+  const menuOpen = desktop && withMenu && openMenu === "scene";
+  if (!menuOpen) for (const g of gauges) blocks.push(gaugeBlock(elements, mode, g, barWidth));
   // The cache pill only shows when it matters: lapsing soon, missed or expired (with the cost to rewrite).
-  if (showCache) blocks.push(cacheBlock(elements, mode, cacheNow));
+  if (showCache && !menuOpen) blocks.push(cacheBlock(elements, mode, cacheNow));
   // Agents last, shown only while some run: the blocks before them stay in place.
-  if (agents.length > 0) {
+  if (agents.length > 0 && !menuOpen) {
     const parts = [];
     if (desktop) parts.push(icon(Svg, "i", "agents", ICON_COLORS.agents, T.icons.agents));
     parts.push(Text({ key: "v", bold: true, children: T.agents(agents.length) }));
@@ -2076,20 +2078,9 @@ function sceneMenu($, { Box, Text, Button }, tokens) {
     onPress: pick(name),
     children: Text(name === sceneSetting ? { bold: true, color: SUGGEST_COLOR, children: "✓ " + SCENE_LABELS[name] } : { children: SCENE_LABELS[name] }),
   }));
-  // Opens upward: below the usage row is the prompt box. Shown only on a click, not on hover.
-  const card = Box({
-    position: "absolute",
-    bottom: 1,
-    left: 0,
-    display: open ? "flex" : "none",
-    flexDirection: "row",
-    columnGap: 1,
-    paddingX: 1,
-    paddingY: 1,
-    borderStyle: "round",
-    borderColor: CARD.line,
-    backgroundColor: CARD.back,
-    children: [Text({ key: "scene-title", dimColor: true, children: "scene" }), ...items],
-  });
-  return Box({ key: "scene-wrap", flexShrink: 0, children: [Button({ key: "scene-pill", plain: true, onPress: toggle, label: "Context scene", children: tokens }), card] });
+  // Opens inline, in the row itself, right after the numbers: a floating card drew see-through over
+  // the pills above it. Shown only on a click, not on hover.
+  const pill = Button({ key: "scene-pill", plain: true, onPress: toggle, label: "Context scene", children: tokens });
+  if (!open) return Box({ key: "scene-wrap", flexShrink: 0, children: [pill] });
+  return Box({ key: "scene-wrap", flexShrink: 0, flexDirection: "row", columnGap: 1, alignItems: "center", children: [pill, Text({ key: "scene-title", dimColor: true, children: "scene:" }), ...items] });
 }
