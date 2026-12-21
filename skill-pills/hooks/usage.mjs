@@ -772,7 +772,7 @@ function drawPills($, elements, isWorking, columns) {
     const arrow = trendArrow();
     const paceText = (showTurns ? (showLevel ? " · " : "") + turnsText(left) : "") + (arrow ? " " + arrow : "");
     const paceProps = left !== null && left < TURNS_WARN ? { color: TURNS_WARN_COLOR, bold: true } : { dimColor: true };
-    const weatherText = Box({ key: "weather", flexDirection: "row", flexShrink: 0, ...(sceneOn ? { backgroundColor: "userMessageBackground", paddingX: 1 } : {}), children: [
+    const weatherText = Box({ key: "weather", flexDirection: "row", flexShrink: 0, children: [
       ...(showLevel ? [Text({ key: "lvl", color: WEATHER_TEXT[f.color] ?? f.color, bold: true, children: `${T.level[f.id]} ${T.percent(percent)}` })] : []),
       ...(paceText ? [Text({ key: "pace", ...paceProps, children: paceText })] : []),
     ] });
@@ -781,7 +781,7 @@ function drawPills($, elements, isWorking, columns) {
     if (percent >= CAPTION_FROM_PERCENT) {
       const note = contextNote(percent);
       const captionProps = { key: "weather-note", size: "caption", children: note.text };
-      weatherPart = Box({ key: "weather-col", flexDirection: "column", flexShrink: 0, ...(sceneOn ? { backgroundColor: "userMessageBackground", paddingX: 1 } : {}), children: [weatherText, Text(note.color ? { ...captionProps, color: note.color } : { ...captionProps, dimColor: true })] });
+      weatherPart = Box({ key: "weather-col", flexDirection: "column", flexShrink: 0, children: [weatherText, Text(note.color ? { ...captionProps, color: note.color } : { ...captionProps, dimColor: true })] });
     }
     // Hover the weather for what the context costs.
     children.push(Box({ key: "weather-wrap", flexShrink: 0, children: [weatherPart, hoverCard(Box, Text, weatherTip(cur), undefined, TIP_WIDTH + 4, undefined, 1)] }));
@@ -1886,12 +1886,24 @@ function blocksSvg(percent, W, H, clearX) {
   }
   if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"><animate attributeName="fill-opacity" values=".12;.34;.12" dur="1s" repeatCount="indefinite"/></rect>`;
   const a = (clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
-    `<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset="${a}" stop-color="#fff" stop-opacity=".06"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
-    `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#fade)"/></mask>` +
+  // Two copies of one pile: full color in the open space right of the rows, and a dim grey one under
+  // the rows, so the pile's height reads across the whole band without fighting the text.
+  const ramp = (from, to) => `<stop offset="0" stop-color="#fff" stop-opacity="${from}"/><stop offset="${a}" stop-color="#fff" stop-opacity="${from}"/><stop offset="${b}" stop-color="#fff" stop-opacity="${to}"/><stop offset="1" stop-color="#fff" stop-opacity="${to}"/>`;
+  const mask = (id, grad) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${grad})"/></mask>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
+    // Hover: a light sweep glides across the blocks (CSS :hover works because the Svg is drawn interactive).
+    `<style>.sweep{opacity:0}svg:hover .sweep{opacity:1;animation:sweep 1.3s linear infinite}@keyframes sweep{from{transform:translateX(-140px)}to{transform:translateX(${W}px)}}</style><defs>` +
+    `<g id="pile">${pile}</g>` +
+    `<linearGradient id="fc" x1="0" y1="0" x2="1" y2="0">${ramp(0, 1)}</linearGradient><linearGradient id="fg" x1="0" y1="0" x2="1" y2="0">${ramp(1, 0)}</linearGradient>` +
+    mask("mc", "fc") + mask("mg", "fg") +
+    `<filter id="grey"><feColorMatrix type="saturate" values="0.12"/></filter>` +
+    `<filter id="solid"><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/></filter>` +
+    `<mask id="shape" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><use href="#pile" filter="url(#solid)"/></mask>` +
+    `<linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
     `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
     `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
-    `</defs><g mask="url(#m)">${pile}</g></svg>`;
+    `</defs><g mask="url(#mg)" opacity=".3"><use href="#pile" filter="url(#grey)"/></g><g mask="url(#mc)"><use href="#pile"/></g>` +
+    `<g mask="url(#shape)"><rect class="sweep" x="0" y="0" width="120" height="${H}" fill="url(#shine)"/></g></svg>`;
 }
 
 // ---------- Volcano scene ----------
