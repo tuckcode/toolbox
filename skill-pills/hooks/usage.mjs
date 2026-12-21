@@ -1777,6 +1777,8 @@ const SCENE_DROP = -0.5;
 const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3d6be0", "#c43fb0", "#8a4be0"];
 // Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
 const SCENE_MIN_CLEAR = 430;
+// The scene's bright part never gets narrower than this, whatever the rows are estimated to take.
+const SCENE_MIN_ROOM = 150;
 let sceneOn = false;
 // The scene: the plugin option, or what /scene last picked (kept in the store across sessions).
 const SCENES = ["blocks", "volcano", "basic", "off"];
@@ -1793,7 +1795,10 @@ function sceneBox({ Box, Svg }, columns) {
   const width = Math.round(columns * PX_PER_COLUMN);
   const draw = { volcano: volcanoSvg, basic: basicSvg }[sceneSetting] ?? blocksSvg;
   // Bright only right of both rows (the usage row's gauges have see-through fills, so art under them muddies the text).
-  const source = draw(cur.percent, width, SCENE_HEIGHT, Math.max(pillsPx, linePx, SCENE_MIN_CLEAR) + 20);
+  // The row widths are generous estimates: on a narrow band they can claim the whole width, so the
+  // scene always keeps at least SCENE_MIN_ROOM px at the right end.
+  const clear = Math.min(Math.max(pillsPx, linePx, SCENE_MIN_CLEAR) + 20, width - SCENE_MIN_ROOM);
+  const source = draw(cur.percent, width, SCENE_HEIGHT, clear);
   // The app takes at most 131072 characters of markup: a very wide window skips the scene.
   if (source.length > 130000) return null;
   // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
