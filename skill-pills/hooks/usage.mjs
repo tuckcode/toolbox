@@ -124,9 +124,9 @@ const BARS = "▁▂▃▄▅▆▇█";
 // Context levels, calm to hot. The icon is the terminal's (single-column, no emoji); the app draws
 // a layers icon and a bar in the level's tint (LEVEL_HEX).
 const FORECAST = [
-  { upTo: 25, id: "light", icon: "◔", color: "green" },
-  { upTo: 50, id: "moderate", icon: "◑", color: "yellow" },
-  { upTo: 75, id: "heavy", icon: "◕", color: "orange" },
+  { upTo: 50, id: "light", icon: "◔", color: "green" },
+  { upTo: 75, id: "moderate", icon: "◑", color: "yellow" },
+  { upTo: 90, id: "heavy", icon: "◕", color: "orange" },
   { upTo: Infinity, id: "full", icon: "●", color: "red" },
 ];
 const LEVEL_HEX = { green: "#2f9e6e", yellow: "#d4a72c", orange: "#e07a2e", red: "#d64545" };
@@ -608,8 +608,10 @@ export function register(on, options) {
 }
 
 // Quick-send pills: the weather word docked left, then one pill per prompt.
-// handy always; handoff once the context passes HANDOFF_FROM_PERCENT.
-const HANDOFF_FROM_PERCENT = 25;
+// handy always; handoff once the context passes HANDOFF_FROM_PERCENT (of the auto-compact point).
+const HANDOFF_FROM_PERCENT = 50;
+// The "new session" caption under the level word, from this share on.
+const CAPTION_FROM_PERCENT = 75;
 // Outline around the new-session link, in lightning yellow so it catches the eye.
 const NEW_OUTLINE = "#e0b000";
 // The weather label in lighter shades where the theme's blue and magenta are hard to read on dark.
@@ -655,9 +657,8 @@ let openMenu = null;
 
 // The caption under the weather: a recommendation that firms up, and warms in color, as the context fills.
 function contextNote(percent) {
-  if (percent >= 75) return { text: "start a new session now", color: "#ff6b6b" };
-  if (percent >= 50) return { text: "new session recommended", color: "#f0883e" };
-  return { text: "consider a new session", color: undefined };
+  if (percent >= 90) return { text: "start a new session now", color: "#ff6b6b" };
+  return { text: "new session recommended", color: "#f0883e" };
 }
 
 // Hover text for the weather: what carrying the context costs. Prices are API list prices, so on a
@@ -702,10 +703,10 @@ function hiddenPills(columns, hasWeather, percent, quick, suggested) {
   const widths = new Map();
   quick.forEach((p) => widths.set(p.label, pill(pillText(p))));
   suggested.forEach((p, i) => widths.set("sug-" + i, pill(p.label)));
-  const fixed = (hasWeather ? (percent >= HANDOFF_FROM_PERCENT ? PX_WEATHER_NOTE : PX_WEATHER) : 0) + (hasWeather && percent >= HANDOFF_FROM_PERCENT ? PX_NEW : 0);
+  const fixed = (hasWeather ? (percent >= CAPTION_FROM_PERCENT ? PX_WEATHER_NOTE : PX_WEATHER) : 0) + (percent >= HANDOFF_FROM_PERCENT ? PX_NEW : 0);
   const total = () => {
     let sum = fixed + PX_ROW_PADDING;
-    let count = fixed ? (percent >= HANDOFF_FROM_PERCENT ? 2 : 1) : 0;
+    let count = (hasWeather ? 1 : 0) + (percent >= HANDOFF_FROM_PERCENT ? 1 : 0);
     for (const [id, w] of widths) {
       if (hidden.has(id)) continue;
       sum += w;
@@ -746,7 +747,7 @@ function drawPills($, elements, isWorking, columns) {
   // The level word shows from Moderate on (the usage row already shows the size); turns left only
   // when few remain.
   const left = cur ? turnsLeft(cur) : null;
-  const showLevel = !!cur && percent >= 25;
+  const showLevel = !!cur && percent >= HANDOFF_FROM_PERCENT;
   const showTurns = left !== null && left < TURNS_SHOW;
   const shownSuggestions = suggestions.length > 0 && !isWorking ? suggestions : [];
   const hidden = hiddenPills(columns, showLevel || showTurns, percent, list, shownSuggestions);
@@ -761,9 +762,9 @@ function drawPills($, elements, isWorking, columns) {
       ...(showLevel ? [Text({ key: "lvl", color: WEATHER_TEXT[f.color] ?? f.color, bold: true, children: `${T.level[f.id]} ${T.percent(percent)}` })] : []),
       ...(paceText ? [Text({ key: "pace", ...paceProps, children: paceText })] : []),
     ] });
-    // Past HANDOFF_FROM_PERCENT a short caption sits under it, kept to the weather label's width so the pills do not move.
+    // Past CAPTION_FROM_PERCENT a short caption sits under it, kept to the weather label's width so the pills do not move.
     let weatherPart = weatherText;
-    if (percent >= HANDOFF_FROM_PERCENT) {
+    if (percent >= CAPTION_FROM_PERCENT) {
       const note = contextNote(percent);
       const captionProps = { key: "weather-note", size: "caption", children: note.text };
       weatherPart = Box({ key: "weather-col", flexDirection: "column", flexShrink: 0, children: [weatherText, Text(note.color ? { ...captionProps, color: note.color } : { ...captionProps, dimColor: true })] });
