@@ -1997,15 +1997,24 @@ function sceneMask(W, H, clearX) {
 
 // ---------- Basic scene ----------
 // A plain tinted level that rises from the band's floor: its height is the share of the
-// auto-compact point used. Hidden below 50%, then amber, orange from 75%, red from 90%, with a crisp
+// auto-compact point used, so it fills a little every turn. Its color blends green, amber, orange, red, with a crisp
 // top line so the level reads at a glance. Faint enough to sit under the pills, so it spans the band.
 function basicSvg(percent, W, H, clearX) {
   const p = Math.max(0, Math.min(100, percent));
-  // Nothing below HANDOFF_FROM_PERCENT: the level shows when the level word and % do.
-  if (p < HANDOFF_FROM_PERCENT) return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"/>`;
-  const color = p >= 90 ? "#e5484d" : p >= 75 ? "#f0883e" : "#e0b000";
+  // A new session shows nothing; from 3% a green sliver, its color sliding through amber and orange to red.
+  if (p < 3) return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"/>`;
+  const color = blendStops([[0, "#3fa66b"], [50, "#e0b000"], [75, "#f0883e"], [90, "#e5484d"], [100, "#e5484d"]], p);
   const y = +(H - (H * p) / 100).toFixed(1);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
     `<linearGradient id="lvl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".38"/><stop offset="1" stop-color="${color}" stop-opacity=".12"/></linearGradient></defs>` +
     `<rect x="0" y="${y}" width="${W}" height="${H - y}" fill="url(#lvl)"/><rect x="0" y="${y}" width="${W}" height="1.5" fill="${color}"/></svg>`;
+}
+
+// The color at p between [percent, "#rrggbb"] stops, mixed channel by channel.
+function blendStops(stops, p) {
+  let i = 1;
+  while (i < stops.length - 1 && p > stops[i][0]) i++;
+  const [a, ca] = stops[i - 1], [b, cb] = stops[i];
+  const t = Math.max(0, Math.min(1, (p - a) / (b - a)));
+  return "#" + [1, 3, 5].map((k) => Math.round(parseInt(ca.slice(k, k + 2), 16) * (1 - t) + parseInt(cb.slice(k, k + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 }
