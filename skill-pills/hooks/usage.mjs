@@ -434,7 +434,6 @@ const RESERVED_COLUMNS = 2;
 
 export function register(on, options) {
   const language = options?.language;
-  sceneSetting = String(options?.scene ?? "blocks").toLowerCase();
 
   on("session.start", async ($, e, next) => {
     ticker?.cancel();
@@ -452,13 +451,6 @@ export function register(on, options) {
     cacheEnv = await cacheEnvOf($);
     turnsKey = TURNS_PREFIX + (await $.session.id());
     await restoreTurns($);
-    // The scene picked from the context pill's menu, kept across sessions, wins over the scene option.
-    try {
-      const picked = await $.store.get(SCENE_KEY);
-      if (SCENES.includes(picked)) sceneSetting = picked;
-    } catch {
-      // No store here: the scene option stands.
-    }
     // Once ever, across sessions: the ringed icons open the details.
     try {
       if (!(await $.store.get(HOVER_HINT_KEY))) {
@@ -588,15 +580,17 @@ export function register(on, options) {
     if (props.hasSurvey) return next(e);
     const elements = $.ui.resolve(e);
     const now = await $.clock.now();
-    await decideScene($, elements, e.surface, props.bodyColumns);
-    const pills = drawPills($, elements, !!props.isWorking, props.bodyColumns);
+    const dialOn = decideDial(elements, e.surface, props.bodyColumns);
+    // The dial takes the band's right end; the rows are laid out in the room left of it.
+    const columns = dialOn ? props.bodyColumns - DIAL_COLUMNS : props.bodyColumns;
+    const pills = drawPills($, elements, !!props.isWorking, columns);
     const hasUsage = readings.length > 0 || limits.list.length > 0;
-    const line = hasUsage ? drawLine(elements, e.surface, props.bodyColumns, now, undefined, $, true) : null;
+    const line = hasUsage ? drawLine(elements, e.surface, columns, now, undefined, dialOn) : null;
     // Mods placed after us draw below our rows; an empty drawing adds no blank line.
     const below = await next(e);
     const rows = [pills, line, isBlank(below) ? null : below].filter(Boolean);
-    const scene = sceneBox(elements, props.bodyColumns);
-    return elements.Box({ flexDirection: "column", rowGap: "xs", paddingTop: "xs", children: scene ? [scene, ...rows] : rows });
+    const dial = dialOn ? dialBox(elements) : null;
+    return elements.Box({ flexDirection: "column", rowGap: "xs", paddingTop: "xs", children: dial ? [dial, ...rows] : rows });
   });
 
   // A new prompt makes the old suggestions stale.
@@ -707,10 +701,6 @@ const PX_ROW_PADDING = 16;
 const PX_WEATHER = 220;
 const PX_WEATHER_NOTE = 220;
 const PX_NEW = 72;
-// The first row's estimated width at the last draw: the scene keeps its bright part to the right of it.
-let pillsPx = 0;
-// The usage row's estimated width at the last draw (desktop).
-let linePx = 0;
 const PX_STAR = 14;
 const PX_MORE = 52;
 // Dropped in this order; the weather label, new and handy always stay.
@@ -741,7 +731,6 @@ function hiddenPills(columns, hasWeather, percent, quick, suggested) {
     if (total() <= room) break;
     if (widths.has(id)) hidden.add(id);
   }
-  pillsPx = total();
   return hidden;
 }
 
@@ -1540,12 +1529,10 @@ function gaugeWidthFor(columns, gauges, showCache) {
   other += PX_GAP * Math.max(0, count - 1);
   const each = Math.floor((columns * PX_PER_COLUMN - other) / gauges.length);
   const bar = each < GAUGE_MIN ? 0 : Math.min(GAUGE.width, each);
-  // The usage row's estimated width: the scene keeps clear of it.
-  linePx = other + gauges.length * bar;
   return bar;
 }
 
-function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false) {
+function drawLine(elements, surface, bodyColumns, now, lead, dialOn = false) {
   const { Box, Text, Svg } = elements;
   const desktop = surface === "desktop" && !!Svg;
   const columns = bodyColumns ?? 80;
@@ -1572,9 +1559,10 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
       ? Svg({ key: "icon", source: levelSvg(f.color), alt: title, width: WEATHER_ICON_SIZE, height: WEATHER_ICON_SIZE })
       : Text({ key: "icon", color: LEVEL_HEX[f.color], bold: true, children: f.icon });
     const parts = [icon];
-    if (desktop) parts.push(Svg({ key: "ctxbar", source: contextBarSvg(cur, f.color), alt: title, width: CTX_BAR, height: GAUGE.height }));
+    // With the dial showing the level, the pill keeps only the numbers.
+    if (desktop && !dialOn) parts.push(Svg({ key: "ctxbar", source: contextBarSvg(cur, f.color), alt: title, width: CTX_BAR, height: GAUGE.height }));
     const tokens = Text({ key: "tokens", bold: true, children: `${short(cur.tokens)} / ${short(cur.window)}` });
-    parts.push(desktop && elements.Button && withMenu ? sceneMenu($, elements, tokens) : tokens);
+    parts.push(tokens);
     // A single reading draws no trend: the bars wait for the second turn.
     if (readings.length >= 2) {
       // In the app the per-turn chart lives in the hover card ("Last N turns"); the terminal keeps it inline.
@@ -1586,10 +1574,6 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
     if (desktop && avgDelta()) tipLines.push("The faint end of the bar: where the next message will likely put you.");
     blocks.push({ key: "context", tint: TINTS.context, parts, tip: tipLines.join("\n") });
   }
-  // While the scene menu is open it takes the row: the other pills step aside so nothing wraps.
-  // They stay in the tree, hidden, so the row keeps its shape under the pointer.
-  const menuOpen = desktop && withMenu && openMenu === "scene";
-  const firstHidden = blocks.length;
   for (const g of gauges) blocks.push(gaugeBlock(elements, mode, g, barWidth));
   // The cache pill only shows when it matters: lapsing soon, missed or expired (with the cost to rewrite).
   if (showCache) blocks.push(cacheBlock(elements, mode, cacheNow));
@@ -1602,7 +1586,6 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
     blocks.push({ key: "agents", tint: TINTS.agents, parts, tip: agents.map((a) => `${a.type} · ${a.description}`).join("\n") });
   }
 
-  if (menuOpen) for (let i = firstHidden; i < blocks.length; i++) blocks[i].hidden = true;
   const row = (b) => ({ key: b.key, flexDirection: "row", columnGap: 1, alignItems: "center", children: b.parts });
   if (desktop) {
     // Pills: tinted, outlined, side by side. The app rounds a Box only through its border, and
@@ -1646,7 +1629,6 @@ function drawLine(elements, surface, bodyColumns, now, lead, $, withMenu = false
         borderStyle: "round",
         borderColor: b.tint[1],
         backgroundColor: b.tint[0],
-        ...(b.hidden ? { display: "none" } : {}),
       }),
     );
     // stretch: the relay box (lead) takes the height of the usage pills beside it.
@@ -1762,336 +1744,139 @@ function short(n) {
   return String(n);
 }
 
-// ---------- Blocks scene ----------
-// Desktop only: a falling-block pile drawn behind the band that grows as the context nears the
-// auto-compact point. Pieces are generic four-cell shapes with random colors. Off with
-// the scene option set to off. The pile is bright only to the right of the pills; under them it stays faint.
-const SCENE_HEIGHT = 64;
-const SCENE_CELL = 8;
-// Our rows sit inside the band's own bottom padding; the scene drops into it (in cells, negative is down)
-// so the pile stands on the band's edge rather than floating above it.
-const SCENE_DROP = -0.5;
-const SCENE_COLORS = ["#e8364b", "#f08a2c", "#f7c934", "#5cc94a", "#3fc7e6", "#3d6be0", "#c43fb0", "#8a4be0"];
-// Clear of the usage row (context pill plus two 40 px gauges), whatever the pills measure.
-const SCENE_MIN_CLEAR = 430;
-// The scene's bright part never gets narrower than this, whatever the rows are estimated to take.
-const SCENE_MIN_ROOM = 150;
-let sceneOn = false;
-// The scene: the plugin option, or what the context pill's menu last picked (kept in the store across sessions).
-const SCENES = ["blocks", "volcano", "basic", "off"];
-const SCENE_KEY = "scene";
-let sceneSetting = "blocks";
+// ---------- Context dial ----------
+// Desktop only: a small service gauge at the band's right end that reads the context from empty to the
+// auto-compact point, like an oil-change reminder. The needle swings to each new reading; warning lamps
+// light as the point nears, and past the redline the needle shakes.
+const DIAL_W = 150;
+const DIAL_H = 62;
+// Columns the dial takes from the rows, with a little air on its left.
+const DIAL_COLUMNS = Math.ceil((DIAL_W + 12) / PX_PER_COLUMN);
+// Our rows sit inside the band's own bottom padding; the dial drops into it (in cells, negative is down).
+const DIAL_DROP = -0.5;
+const DIAL_BONE = "#e9e3d3";
+const DIAL_NEEDLE = "#f0612e";
+const DIAL_AMBER = "#f2b33d";
+const DIAL_RED = "#e5484d";
+const DIAL_OFF = "#5b5852";
+// Bahnschrift ships with Windows: a DIN face, the type of real instrument dials.
+const DIAL_FONT = "Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif";
+// Percent of the auto-compact point where the amber zone and the redline start.
+const DIAL_AMBER_FROM = 75;
+const DIAL_REDLINE = 85;
+// The reading the needle rests on, and the one it swings from: the markup stays the same between
+// readings, so a redraw for anything else doesn't replay the swing.
+let dialShown = null;
+let dialFrom = 0;
+let dialTokens = null;
 
-async function decideScene($, { Svg }, surface, columns) {
-  sceneOn = surface === "desktop" && !!Svg && !!meter() && !!columns && sceneSetting !== "off";
+// Shown in the app only, with a reading, and when the band has room for it beside the pills.
+function decideDial({ Svg }, surface, columns) {
+  return surface === "desktop" && !!Svg && !!meter() && !!columns && columns > DIAL_COLUMNS + 40;
 }
 
-function sceneBox({ Box, Svg }, columns) {
+function dialBox({ Box, Svg }) {
   const cur = meter();
-  if (!sceneOn || !cur) return null;
-  const width = Math.round(columns * PX_PER_COLUMN);
-  const draw = { volcano: volcanoSvg, basic: basicSvg }[sceneSetting] ?? blocksSvg;
-  // Bright only right of both rows (the usage row's gauges have see-through fills, so art under them muddies the text).
-  // The row widths are generous estimates: on a narrow band they can claim the whole width, so the
-  // scene always keeps at least SCENE_MIN_ROOM px at the right end.
-  const clear = Math.min(Math.max(pillsPx, linePx, SCENE_MIN_CLEAR) + 20, width - SCENE_MIN_ROOM);
-  const source = draw(cur.percent, width, SCENE_HEIGHT, clear);
-  // The app takes at most 131072 characters of markup: a very wide window skips the scene.
-  if (source.length > 130000) return null;
-  // First in the band and drawn absolute, so the rows paint over it; anchored to the band's floor.
-  return Box({ key: "scene", position: "absolute", left: 0, bottom: SCENE_DROP, children: [Svg({ key: "scene-svg", source, alt: `Context ${cur.percent}%`, width, height: SCENE_HEIGHT, isInteractive: true })] });
+  const percent = Math.max(0, Math.min(100, cur.percent));
+  if (cur.tokens !== dialTokens) {
+    dialFrom = dialShown ?? 0;
+    dialShown = percent;
+    dialTokens = cur.tokens;
+  }
+  const source = dialSvg(dialShown, dialFrom, cur.window);
+  // First in the band and drawn absolute at its right end; the rows are laid out in the room left of it.
+  return Box({
+    key: "dial",
+    position: "absolute",
+    right: 0,
+    bottom: DIAL_DROP,
+    children: [Svg({ key: "dial-svg", source, alt: `Context ${Math.round(percent)}% of the auto-compact point`, width: DIAL_W, height: DIAL_H, isInteractive: true })],
+  });
 }
 
-const piecePoints = (percent) => {
-  const pts = [[0, 0], [25, 40], [56, 100], [80, 165], [95, 215], [100, 235]];
-  const p = Math.max(0, Math.min(100, percent));
-  for (let i = 1; i < pts.length; i++) {
-    if (p <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + ((y1 - y0) * (p - x0)) / (x1 - x0); }
-  }
-  return pts[pts.length - 1][1];
-};
+const dialFixed = (n) => n.toFixed(1);
 
-// The rim of a block: its color at 70%.
-const shade = (hex) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.7).toString(16).padStart(2, "0")).join("");
+// A point on the dial: deg counts counterclockwise from the right, as on paper.
+function dialPoint(cx, cy, r, deg) {
+  const a = (deg * Math.PI) / 180;
+  return [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+}
 
-function blocksSvg(percent, W, H, clearX) {
-  const C = SCENE_CELL, cols = Math.floor(W / C), rows = Math.floor((H - 2) / C), x0 = (W - cols * C) / 2;
-  const final = percent >= 90;
-  // Same seed every draw: the pile keeps its shape and only grows.
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const BASE = [[[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [0, 1]], [[0, 0], [1, 0], [2, 0], [2, 1]]];
-  const turn = (sh) => { const r = sh.map(([x, y]) => [y, -x]); const mx = Math.min(...r.map((c) => c[0])), my = Math.min(...r.map((c) => c[1])); return r.map(([x, y]) => [x - mx, y - my]); };
-  const SHAPES = [];
-  for (const b of BASE) { let sh = b; for (let i = 0; i < 4; i++) { SHAPES.push(sh); sh = turn(sh); } }
-  const height = new Array(cols).fill(0);
-  const byColor = SCENE_COLORS.map(() => []);
-  const count = Math.round(piecePoints(percent) * cols / 112), most = Math.round(piecePoints(100) * cols / 112);
-  const owner = new Map();
-  for (let k = 0; k < count; k++) {
-    // Later pieces land messier, so the top edge turns jagged as the pile nears the ceiling.
-    const press = Math.max(0, Math.min(1, (k / most - 0.4) / 0.6));
-    const sh = SHAPES[Math.floor(rnd() * SHAPES.length)], wd = Math.max(...sh.map((c) => c[0])) + 1;
-    const ci = Math.floor(rnd() * SCENE_COLORS.length);
-    const land = (x) => Math.max(...sh.map(([dx, dy]) => height[x + dx] - dy));
-    // The lowest of a few right-leaning spots, so the pile stays fairly flat and tallest at the right.
-    let x = 0, best = Infinity;
-    const tries = Math.max(2, Math.round(7 - 5 * press));
-    for (let t = 0; t < tries; t++) {
-      const cx = Math.floor((cols - wd) * Math.pow(rnd(), 0.6));
-      const cost = land(cx) + (1 - cx / cols) * 3.2 + rnd() * (0.6 + 3.5 * press);
-      if (cost < best) { best = cost; x = cx; }
-    }
-    const r = land(x);
-    if (r + Math.max(...sh.map((c) => c[1])) >= rows - (final ? 0 : 1)) continue;
-    for (const [dx, dy] of sh) { owner.set((x + dx) + "," + (r + dy), ci); height[x + dx] = Math.max(height[x + dx], r + dy + 1); }
-  }
-  // The top cell of each column shivers apart from the rest of the pile: the pressure building.
-  const isTop = (cx, cy) => cy === height[cx] - 1;
-  const topByColor = SCENE_COLORS.map(() => []);
-  for (const [key, ci] of owner) {
-    const [cx, cy] = key.split(",").map(Number);
-    (isTop(cx, cy) ? topByColor : byColor)[ci].push([cx, cy]);
-  }
-  // Each color is three paths: a dark rim, the face and a light bevel.
-  const cellsSvg = (list, color) => {
-    if (list.length === 0) return "";
-    let rim = "", face = "", hi = "";
-    for (const [cx, cy] of list) {
-      const X = +(x0 + cx * C).toFixed(1), Y = H - (cy + 1) * C;
-      rim += `M${X + 0.4} ${Y + 0.4}h${C - 0.8}v${C - 0.8}h${-(C - 0.8)}z`;
-      face += `M${X + 1.6} ${Y + 1.6}h${C - 3.2}v${C - 3.2}h${-(C - 3.2)}z`;
-      hi += `M${X + 1.8} ${Y + C - 2.4}V${Y + 1.8}H${X + C - 2.4}`;
-    }
-    return `<path d="${rim}" fill="${shade(color)}"/><path d="${face}" fill="${color}"/><path d="${hi}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".8"/>`;
+// One warning lamp, 12 px square: dark outline when off, lit and blinking when on.
+// kind: "context" (a speech bubble with a drop), "warn" (a triangle), "heat" (a thermometer).
+function dialLamp(kind, x, y, color, blink, begin = 0) {
+  const on = !!color;
+  const c = color || DIAL_OFF;
+  const fill = on ? c : "none";
+  const cut = "#262624";
+  const shapes = {
+    context: `<path d="M1.5 1.5h8a1.5 1.5 0 0 1 1.5 1.5v3.6a1.5 1.5 0 0 1-1.5 1.5h-4.6l-2.2 2v-2h-1.2a1.5 1.5 0 0 1-1.5-1.5v-3.6a1.5 1.5 0 0 1 1.5-1.5z" fill="${fill}" stroke="${c}" stroke-width="1"/><path d="M11.4 8.6q1.1 1.6 0 2.4q-1.1-.8 0-2.4z" fill="${c}"/>`,
+    warn: `<path d="M6 1.2L11.3 10.6H.7Z" fill="${fill}" stroke="${c}" stroke-width="1" stroke-linejoin="round"/><path d="M6 4.4v3" stroke="${on ? cut : c}" stroke-width="1.2" stroke-linecap="round"/><circle cx="6" cy="9" r=".65" fill="${on ? cut : c}"/>`,
+    heat: `<rect x="4.9" y="1" width="2.2" height="7" rx="1.1" fill="${fill}" stroke="${c}" stroke-width=".9"/><circle cx="6" cy="9.3" r="2.3" fill="${fill}" stroke="${c}" stroke-width=".9"/><path d="M8.6 3h1.6M8.6 5h1.6" stroke="${c}" stroke-width=".8"/>`,
   };
-  let pile = SCENE_COLORS.map((color, i) => cellsSvg(byColor[i], color)).join("");
-  // Pressure: how hard the top edge glows and how fast it shivers, from 0 (calm) to 1 (about to top out).
-  const heat = Math.max(0, Math.min(1, (percent - 35) / 60));
-  const edge = percent >= 90 ? "#ff4a3c" : percent >= 75 ? "#ff9a3c" : "#ffd36b";
-  const beat = (1.8 - 1.3 * heat).toFixed(2) + "s";
-  const shiver = (0.4 + 0.9 * heat).toFixed(2);
-  const tops = SCENE_COLORS.map((color, i) => cellsSvg(topByColor[i], color)).join("");
-  pile += heat > 0
-    ? `<g>${tops}<animateTransform attributeName="transform" type="translate" values="0 0;0 -${shiver};0 0;0 -${(shiver / 2).toFixed(2)};0 0" dur="${beat}" repeatCount="indefinite"/></g>`
-    : tops;
-  // The jagged skyline, traced in a glow that pulses faster as the pile climbs.
-  if (heat > 0) {
-    let line = "", open = false;
-    for (let cx = 0; cx < cols; cx++) {
-      const X = +(x0 + cx * C).toFixed(1), Y = H - height[cx] * C;
-      if (height[cx] === 0) { open = false; continue; }
-      line += open ? `V${Y}H${X + C}` : `M${X} ${Y}H${X + C}`;
-      open = true;
+  const glow = on ? `<circle cx="6" cy="6" r="8" fill="${c}" opacity=".18"/>` : "";
+  const pulse = on && blink ? `<animate attributeName="opacity" values="1;.18;1" dur="${blink}s" begin="${begin}s" repeatCount="indefinite"/>` : "";
+  return `<g transform="translate(${x} ${y})"><g>${pulse}${glow}${shapes[kind]}</g></g>`;
+}
+
+// The lamps, top to bottom, by how close the context is to the auto-compact point.
+function dialLamps(percent) {
+  const crit = percent >= 95;
+  const fast = crit ? 0.45 : null;
+  const context = percent >= DIAL_REDLINE ? DIAL_RED : percent >= 60 ? DIAL_AMBER : null;
+  const warn = percent >= DIAL_REDLINE ? DIAL_RED : percent >= DIAL_AMBER_FROM ? DIAL_AMBER : null;
+  const heat = percent >= DIAL_REDLINE ? DIAL_RED : null;
+  return [
+    dialLamp("context", 1, 4, context, fast ?? (percent >= DIAL_REDLINE ? 1.2 : null)),
+    dialLamp("warn", 1, 23, warn, fast ?? (warn ? 1.4 : null), 0.2),
+    dialLamp("heat", 1, 42, heat, fast ?? (heat ? 0.8 : null), 0.4),
+  ].join("");
+}
+
+function dialSvg(percent, from, window) {
+  const cx = 82, cy = 54, r = 46;
+  const angle = (p) => 180 - (180 * p) / 100;
+  let marks = "";
+  // Forty divisions: a fine tick each, a longer one each fifth, a numbered one each quarter.
+  for (let i = 0; i <= 40; i++) {
+    const p = i * 2.5;
+    const major = i % 10 === 0;
+    const mid = i % 5 === 0;
+    const [x1, y1] = dialPoint(cx, cy, r, angle(p));
+    const [x2, y2] = dialPoint(cx, cy, r - (major ? 7 : mid ? 5 : 3), angle(p));
+    const color = p >= DIAL_REDLINE ? DIAL_RED : DIAL_BONE;
+    marks += `<line x1="${dialFixed(x1)}" y1="${dialFixed(y1)}" x2="${dialFixed(x2)}" y2="${dialFixed(y2)}" stroke="${color}" stroke-width="${major ? 1.3 : 0.7}" opacity="${major ? 0.95 : 0.55}"/>`;
+    if (major) {
+      const [tx, ty] = dialPoint(cx, cy, r - 14, angle(p));
+      marks += `<text x="${dialFixed(tx)}" y="${dialFixed(ty + 3)}" font-family="${DIAL_FONT}" font-size="8" font-weight="500" fill="${DIAL_BONE}" text-anchor="middle" opacity=".8">${i / 10}</text>`;
     }
-    const lo = (0.15 + 0.35 * heat).toFixed(2), hi = (0.45 + 0.55 * heat).toFixed(2);
-    pile += `<path d="${line}" fill="none" stroke="${edge}" stroke-width="3" stroke-linejoin="round" filter="url(#glow)" opacity="${lo}"><animate attributeName="opacity" values="${lo};${hi};${lo}" dur="${beat}" repeatCount="indefinite"/></path>`;
-    pile += `<path d="${line}" fill="none" stroke="${edge}" stroke-width=".9" opacity="${hi}"/>`;
   }
-  // From 75%: sparks pop off the highest columns.
-  if (percent >= 75) {
-    const peaks = [...height.keys()].filter((cx) => height[cx] > 0 && (x0 + cx * C) > clearX).sort((a, b) => height[b] - height[a]).slice(0, percent >= 90 ? 9 : 5);
-    peaks.forEach((cx, i) => {
-      const X = +(x0 + cx * C + C / 2).toFixed(1), Y = H - height[cx] * C, d = (0.7 + (i % 4) * 0.3).toFixed(1);
-      pile += `<circle cx="${X}" cy="${Y}" r="1.1" fill="${edge}" opacity="0"><animate attributeName="cy" values="${Y};${Y - 6 - (i % 3) * 3}" dur="${d}s" begin="${(i * 0.23).toFixed(2)}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="${d}s" begin="${(i * 0.23).toFixed(2)}s" repeatCount="indefinite"/></circle>`;
-    });
-  }
-  // From 80%: a piece falling over the right end, with a glow trail above it. (Animated: the Svg is
-  // drawn interactive, which is what lets SMIL play in the desktop app.)
-  if (percent >= 80) {
-    const fx = cols - 9, top = Math.max(height[fx], height[fx + 1], height[fx + 2]);
-    const fy = Math.min(rows - 2, top + 3);
-    const trailH = H - (fy + 1) * C;
-    pile += `<rect x="${x0 + fx * C}" y="0" width="${3 * C}" height="${trailH}" fill="url(#trail)"/>`;
-    pile += `<g>${cellsSvg([[fx, fy], [fx + 1, fy], [fx + 2, fy], [fx + 1, fy + 1]], "#3fc7e6")}<animateTransform attributeName="transform" type="translate" values="0 -${(rows - fy) * C};0 0" dur="${percent >= 90 ? 1.4 : 2.6}s" repeatCount="indefinite"/></g>`;
-  }
-  if (final) pile += `<rect width="${W}" height="${H - (rows - 1) * C}" fill="#ff3b4e" fill-opacity=".28"><animate attributeName="fill-opacity" values=".12;.34;.12" dur="1s" repeatCount="indefinite"/></rect>`;
-  const a = (clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
-  // The pile shows only in the open space right of the rows; under them nothing, so the text stays clean.
-  const ramp = (from, to) => `<stop offset="0" stop-color="#fff" stop-opacity="${from}"/><stop offset="${a}" stop-color="#fff" stop-opacity="${from}"/><stop offset="${b}" stop-color="#fff" stop-opacity="${to}"/><stop offset="1" stop-color="#fff" stop-opacity="${to}"/>`;
-  const mask = (id, grad) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${grad})"/></mask>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    // Hover, from CAPTION_FROM_PERCENT: a light sweep glides across the blocks (CSS :hover works because the
-    // Svg is drawn interactive). Below that the pile stays still.
-    (percent >= CAPTION_FROM_PERCENT ? `<style>.sweep{opacity:0}svg:hover .sweep{opacity:1;animation:sweep 1.3s linear infinite}@keyframes sweep{from{transform:translateX(-140px)}to{transform:translateX(${W}px)}}</style>` : "") + `<defs>` +
-    `<g id="pile">${pile}</g>` +
-    `<linearGradient id="fc" x1="0" y1="0" x2="1" y2="0">${ramp(0, 1)}</linearGradient>` +
-    mask("mc", "fc") +
-    `<filter id="solid"><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/></filter>` +
-    `<mask id="shape" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><use href="#pile" filter="url(#solid)"/></mask>` +
-    `<linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
-    `<filter id="glow" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
-    `<linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>` +
-    `</defs><g mask="url(#mc)"><use href="#pile"/></g>` +
-    (percent >= CAPTION_FROM_PERCENT ? `<g mask="url(#shape)"><rect class="sweep" x="0" y="0" width="120" height="${H}" fill="url(#shine)"/></g>` : "") + `</svg>`;
-}
-
-// ---------- Volcano scene ----------
-// A volcano at the right end, its crater sealed by a black plug. From 15% the plug cracks and glows;
-// at 50% it blows and lava rivers start down the flanks; past 80% lava pools at the foot and spreads
-// left; at 90% it erupts. Drawn as in the prototype (900 x 78) scaled to the band's height.
-function volcanoSvg(percent, BW, BH, clearX) {
-  // Draw at the prototype's height, then scale: H is fixed, W keeps the band's aspect.
-  const H = 78, k = BH / H, W = Math.round(BW / k), p = percent;
-  clearX = clearX / k;
-  const curve = (pts, q) => { for (let i = 1; i < pts.length; i++) if (q <= pts[i][0]) { const [a, va] = pts[i - 1], [b, vb] = pts[i]; return va + (vb - va) * (q - a) / (b - a); } return pts[pts.length - 1][1]; };
-  const art = (() => {
-      const L = (p >= 90 ? 3 : p >= 75 ? 2 : p >= 50 ? 1 : 0), vx = W - 110, peak = 14, heat = Math.max(0, Math.min(1, (p - 20) / 75));
-      let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-      // Catmull-Rom through points, as a smooth path
-      const smooth = (pts, close) => { let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`; const n = pts.length;
-        for (let i = 0; i < (close ? n : n - 1); i++) { const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
-          const a = close || i > 0 ? p0 : p1, b = close || i < n - 2 ? p3 : p2;
-          d += `C${(p1[0] + (p2[0] - a[0]) / 6).toFixed(1)} ${(p1[1] + (p2[1] - a[1]) / 6).toFixed(1)} ${(p2[0] - (b[0] - p1[0]) / 6).toFixed(1)} ${(p2[1] - (b[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`; }
-        return d + (close ? "Z" : ""); };
-      // Mountain outline: rugged flanks, a broken crater rim
-      const half = (y) => 24 + (y - peak) / (H - peak) * 100;
-      const left = [], right = [];
-      for (let i = 0; i <= 8; i++) { const y = H - i * (H - peak) / 8; const j = i === 8 ? 0 : (rnd() - .5) * 7; left.push([vx - half(y) + j, y]); right.unshift([vx + half(y) + (i === 8 ? 0 : (rnd() - .5) * 7), y]); }
-      const rim = [[vx - 24, peak], [vx - 19, peak - 3], [vx - 13, peak + 1], [vx - 7, peak - 1], [vx - 1, peak + 3], [vx + 6, peak], [vx + 12, peak + 2], [vx + 18, peak - 2], [vx + 24, peak]];
-      const body = `M${left.map((q) => q.join(" ")).join(" L")} L${rim.map((q) => q.join(" ")).join(" L")} L${right.map((q) => q.join(" ")).join(" L")}Z`;
-      const rimLine = `M${rim.map((q) => q.join(" ")).join(" L")}`;
-      let s = `<defs>${sceneMask(W, H, clearX)}
-        <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1817"/><stop offset=".3" stop-color="#2c1d18"/><stop offset=".7" stop-color="#3a1e15"/><stop offset="1" stop-color="#150a08"/></linearGradient>
-        <radialGradient id="pool" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#fff2a8"/><stop offset=".35" stop-color="#ffb02e"/><stop offset=".8" stop-color="#e8400f"/><stop offset="1" stop-color="#8a1a06"/></radialGradient>
-        <radialGradient id="halo" cx="${vx / W * 100}%" cy="${peak / H * 100}%" r="35%"><stop offset="0" stop-color="#ff6a1f" stop-opacity="${((.2 + heat * .55) * curve([[0, 0], [15, 0], [50, 1], [100, 1]], p)).toFixed(3)}"/><stop offset="1" stop-color="#ff3a0f" stop-opacity="0"/></radialGradient>
-        <linearGradient id="lava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".3" stop-color="#ff9a1f"/><stop offset=".75" stop-color="#d8340c"/><stop offset="1" stop-color="#4a0c04"/></linearGradient>
-        <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
-        <filter id="hot" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="1.4"/></filter></defs>`;
-      s += `<rect width="${W}" height="${H}" fill="url(#halo)"/><g mask="url(#m)">`;
-      // The volcano is always there, but asleep in the dark: barely visible at a new session, it comes
-      // into view as its own glow lights it up (fully by 50%)
-      const seen = 1, open = p >= 50, crack = Math.max(0, Math.min(1, (p - 15) / 35));
-      {
-      s += `<g opacity="${seen.toFixed(3)}">`;
-      // Mountain and its molten crater
-      s += `<path d="${body}" fill="url(#rock)"/>`;
-      if (open) s += `<path d="${smooth([[vx - 18, peak + 1], [vx - 6, peak - 1 - heat * 2], [vx + 8, peak - heat * 2], [vx + 18, peak], [vx + 8, peak + 4], [vx - 8, peak + 4]], true)}" fill="url(#pool)" opacity="${.5 + heat * .5}"/>`;
-      if (open) s += `<path d="${rimLine}" fill="none" stroke="#ff7a1f" stroke-width="3" filter="url(#hot)" opacity="${.35 + heat * .65}"><animate attributeName="opacity" values="${.35 + heat * .4};${.6 + heat * .4};${.35 + heat * .4}" dur="${2.4 - heat * 1.4}s" repeatCount="indefinite"/></path>`;
-      if (open) s += `<path d="${rimLine}" fill="none" stroke="#ffc46b" stroke-width=".9" opacity="${.4 + heat * .6}"/>`;
-      // Before 50%: the crater is sealed by a black plug of cooled rock. From 15% glowing cracks spread across it.
-      if (!open) {
-        const capPts = [[vx - 26, peak + 3], [vx - 20, peak - 3], [vx - 10, peak - 6], [vx + 2, peak - 7], [vx + 13, peak - 5], [vx + 22, peak - 2], [vx + 26, peak + 3]];
-        s += `<path d="${smooth(capPts, false)} L${vx + 30} ${peak + 8} L${vx - 30} ${peak + 8}Z" fill="#0c0a0a" stroke="#34302e" stroke-width=".8"/>`;
-        if (crack > 0) {
-          const cr = ["M" + vx + " " + (peak - 6) + " l-3 5 l2 4 l-4 6 l1 7 l-3 8", "M" + (vx + 2) + " " + (peak - 4) + " l5 4 l1 5 l6 5 l2 8", "M" + (vx - 12) + " " + (peak - 3) + " l-2 6 l-5 5 l0 6", "M" + (vx + 14) + " " + (peak - 3) + " l4 7 l-1 6 l5 6", "M" + (vx - 4) + " " + (peak + 2) + " l-8 3 l-4 7 l-6 4"];
-          const n = Math.ceil(crack * cr.length), len = 20 + crack * 30;
-          cr.slice(0, n).forEach((d, i) => {
-            s += `<path d="${d}" fill="none" stroke="#ff6a1f" stroke-width="2.2" filter="url(#hot)" stroke-dasharray="${len} 200" opacity="${.3 + crack * .7}"><animate attributeName="opacity" values="${.3 + crack * .5};${.6 + crack * .4};${.3 + crack * .5}" dur="${2.2 - crack}s" begin="${i * .3}s" repeatCount="indefinite"/></path>`;
-            s += `<path d="${d}" fill="none" stroke="#ffd36b" stroke-width=".7" stroke-dasharray="${len} 200" opacity="${.5 + crack * .5}"/>`;
-          });
-        }
-      }
-      // Just past 50%: the plug has blown, black chunks still flying off the top
-      if (open && p < 75) for (let i = 0; i < 7; i++) { const dx = (i - 3) * 16 + (rnd() - .5) * 8, up = 10 + rnd() * 14, t = (1.6 + rnd() * .8).toFixed(2), r = 1.6 + rnd() * 1.6;
-        s += `<path d="M${-r} 0 L0 ${-r} L${r} ${-r * .3} L${r * .6} ${r} L${-r * .8} ${r * .6}Z" fill="#141110" stroke="#ff7a1f" stroke-width=".5"><animateMotion path="M${vx} ${peak} Q${vx + dx / 2} ${peak - up * 2} ${vx + dx} ${peak + 20}" dur="${t}s" begin="${-i * .3}s" repeatCount="indefinite" rotate="auto"/></path>`; }
-      // Smoke: soft puffs that billow up and drift right, more and darker as heat grows
-      const puffs = Math.round(4 + heat * 18);
-      for (let i = 0; i < puffs; i++) {
-        const d = 3.5 + rnd() * 3, bg = (-rnd() * d).toFixed(2), r0 = 3 + rnd() * 3, r1 = r0 + 6 + heat * 10, sx = vx + (rnd() - .5) * 16, ex = sx - 10 - rnd() * (25 + heat * 30), shade = L >= 2 ? "#857b76" : "#9a908a";
-        s += `<circle cx="${sx}" cy="${peak}" r="${r0}" fill="${shade}" opacity="0" filter="url(#soft)"><animate attributeName="cy" values="${peak};${2 + rnd() * 6}" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/><animate attributeName="cx" values="${sx};${(sx + ex) / 2 - 4};${ex}" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/><animate attributeName="r" values="${r0};${r1}" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;${.55 + heat * .4};0" dur="${d}s" begin="${bg}s" repeatCount="indefinite"/></circle>`;
-      }
-      // Lava rivers: wandering ribbons that widen and pool as they run down the slope
-      const river = (startX, side, len, wiggle) => {
-        const n = 12, ctr = [];
-        let frac = Math.abs(startX - vx) / 24, wob = rnd() * 6;
-        for (let i = 0; i <= n; i++) {
-          const t = i / n * len, y = peak + 3 + t * (H - peak - 3);
-          frac = Math.min(.92, frac + .02 + (rnd() - .35) * .06);
-          wob += .9 + rnd() * .6;
-          ctr.push([vx + side * half(y) * frac + Math.sin(wob) * wiggle * (0.4 + t), y]);
-        }
-        const L1 = [], R1 = [];
-        ctr.forEach(([x, y], i) => { const w = 1.4 + i * .28 + rnd() * .9; L1.push([x - w, y]); R1.unshift([x + w, y]); });
-        const tip = ctr[ctr.length - 1];
-        const shape = smooth([...L1, [tip[0], tip[1] + 2.5], ...R1], true);
-        return `<path d="${shape}" fill="#e2450f" filter="url(#hot)" opacity=".7"/><path d="${shape}" fill="url(#lava)"/><path d="${smooth(ctr, false)}" fill="none" stroke="#fff0a0" stroke-width=".9" opacity=".85" stroke-linecap="round"/>`;
-      };
-      const flows = [[], [[vx + 6, 1, .35, 2]], [[vx - 8, -1, 1, 3], [vx + 10, 1, .75, 3.5], [vx - 2, -1, .5, 2]], [[vx - 10, -1, .95, 4], [vx + 12, 1, 1, 4.5], [vx - 3, -1, .7, 3], [vx + 4, 1, .8, 3.5]]][L];
-      flows.forEach(([x, sd, ln, wg]) => (s += river(x, sd, ln, wg)));
-      // Eruption: lava bombs in arcs
-      if (L === 3) for (let i = 0; i < 14; i++) { const dx = (rnd() - .5) * 120, up = 20 + rnd() * 26, t = (1 + rnd()).toFixed(2); s += `<circle r="${1.2 + rnd() * 1.4}" fill="${i % 2 ? "#ffe27a" : "#ff6a1f"}"><animate attributeName="cx" values="${vx};${vx + dx / 2};${vx + dx}" dur="${t}s" repeatCount="indefinite"/><animate attributeName="cy" values="${peak};${peak - up};${peak + 30}" keyTimes="0;.45;1" keySplines=".2 .6 .4 1;.6 0 .8 .4" calcMode="spline" dur="${t}s" repeatCount="indefinite"/></circle>`; }
-      s += `</g>`;
-      }
-      // Floor: only once the rivers reach the base does lava pool there, then spread left from the foot
-      const reach = curve([[0, 0], [74, 0], [80, 90], [90, 220], [100, W * .62]], p);
-      if (reach > 0) {
-        const foot = vx - half(H) * .6, front = foot - reach, depth = curve([[74, 3], [80, 6], [90, 11], [100, 20]], p);
-        const top = []; for (let x = front; x <= vx + half(H) * .8; x += 18) { const t = (x - front) / Math.max(1, vx - front); top.push([x, H - depth * Math.min(1, .25 + t * 1.2) + (rnd() - .5) * (1.5 + heat * 2.5)]); }
-        top.unshift([front - 6, H]);
-        s += `<path d="${smooth(top, false)} L${vx + half(H) * .8} ${H} Z" fill="url(#lava)"><animate attributeName="opacity" values=".88;1;.88" dur="${2.6 - heat * 1.4}s" repeatCount="indefinite"/></path>`;
-        s += `<path d="${smooth(top.slice(1), false)}" fill="none" stroke="#ffe27a" stroke-width="1" opacity=".7"/>`;
-        let crust = ""; for (let k = 0; k < Math.round(reach / 30); k++) { const cx = front + 10 + rnd() * (reach - 10), cy = H - depth * .4 + rnd() * depth * .3, w = 5 + rnd() * 10; crust += `<path d="${smooth([[cx, cy], [cx + w * .5, cy - 1 - rnd() * 1.5], [cx + w, cy], [cx + w * .6, cy + 1.5], [cx + w * .1, cy + 1]], true)}" fill="#2a0d06" opacity=".75"/>`; }
-        s += crust;
-      }
-      return s + `</g>`;
-})();
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BW}" height="${BH}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMaxYMax meet">${art}</svg>`;
-}
-
-// The faint-under-the-pills mask, as the block scene uses: bright only right of clearX.
-function sceneMask(W, H, clearX) {
-  const a = Math.min(1, clearX / W).toFixed(3), b = Math.min(1, (clearX + 60) / W).toFixed(3);
-  return `<linearGradient id="mg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset="${a}" stop-color="#fff" stop-opacity=".06"/><stop offset="${b}" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#mg)"/></mask>`;
-}
-
-// ---------- Basic scene ----------
-// A plain tinted level that rises from the band's floor: its height is the share of the
-// auto-compact point used, so it fills a little every turn. Its color blends green, amber, orange, red, with a crisp
-// top line so the level reads at a glance. Faint enough to sit under the pills, so it spans the band.
-function basicSvg(percent, W, H, clearX) {
-  const p = Math.max(0, Math.min(100, percent));
-  // A new session shows nothing; from 3% a green sliver, its color sliding through amber and orange to red.
-  if (p < 3) return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"/>`;
-  const color = blendStops([[0, "#3fa66b"], [50, "#e0b000"], [75, "#f0883e"], [90, "#e5484d"], [100, "#e5484d"]], p);
-  const y = +(H - (H * p) / 100).toFixed(1);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>` +
-    `<linearGradient id="lvl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".38"/><stop offset="1" stop-color="${color}" stop-opacity=".12"/></linearGradient></defs>` +
-    `<rect x="0" y="${y}" width="${W}" height="${H - y}" fill="url(#lvl)"/><rect x="0" y="${y}" width="${W}" height="1.5" fill="${color}"/></svg>`;
-}
-
-// The color at p between [percent, "#rrggbb"] stops, mixed channel by channel.
-function blendStops(stops, p) {
-  let i = 1;
-  while (i < stops.length - 1 && p > stops[i][0]) i++;
-  const [a, ca] = stops[i - 1], [b, cb] = stops[i];
-  const t = Math.max(0, Math.min(1, (p - a) / (b - a)));
-  return "#" + [1, 3, 5].map((k) => Math.round(parseInt(ca.slice(k, k + 2), 16) * (1 - t) + parseInt(cb.slice(k, k + 2), 16) * t).toString(16).padStart(2, "0")).join("");
-}
-
-// ---------- Scene menu ----------
-// A click on the context pill's numbers opens a small menu above it: blocks, volcano, basic, off.
-// A second click, or a pick, closes it. The pick is kept in the store for later sessions.
-let sceneToggledAt = 0;
-const SCENE_LABELS = { blocks: "blocks", volcano: "volcano", basic: "basic", off: "off" };
-
-function sceneMenu($, { Box, Text, Button }, tokens) {
-  const open = openMenu === "scene";
-  const toggle = () => {
-    // One click can reach the handler twice (the row redraws between press and release): a second
-    // call within 400 ms is the same click and would shut the menu it just opened.
-    const t = Date.now();
-    if (t - sceneToggledAt < 400) return;
-    sceneToggledAt = t;
-    openMenu = open ? null : "scene";
-    $.ui.invalidate("ui.render");
+  const arc = (p0, p1, rr) => {
+    const [x0, y0] = dialPoint(cx, cy, rr, angle(p0));
+    const [x1, y1] = dialPoint(cx, cy, rr, angle(p1));
+    return `M ${dialFixed(x0)} ${dialFixed(y0)} A ${rr} ${rr} 0 0 1 ${dialFixed(x1)} ${dialFixed(y1)}`;
   };
-  const pick = (name) => () => {
-    sceneSetting = name;
-    openMenu = null;
-    $.store.set(SCENE_KEY, name).catch(() => {});
-    $.ui.invalidate("ui.render");
-  };
-  const items = SCENES.map((name) => Button({
-    key: "scene-" + name,
-    variant: "secondary",
-    onPress: pick(name),
-    children: Text(name === sceneSetting ? { bold: true, color: SUGGEST_COLOR, children: "✓ " + SCENE_LABELS[name] } : { children: SCENE_LABELS[name] }),
-  }));
-  // Opens inline, in the row itself, right after the numbers: a floating card drew see-through over
-  // the pills above it. Shown only on a click, not on hover. The choices are always in the tree,
-  // hidden while closed, so a click changes what shows, never the shape of the row.
-  const pill = Button({ key: "scene-pill", plain: true, onPress: toggle, label: "Context scene", children: tokens });
-  const choices = Box({ key: "scene-choices", display: open ? "flex" : "none", flexDirection: "row", columnGap: 1, alignItems: "center", children: [Text({ key: "scene-title", dimColor: true, children: "scene:" }), ...items] });
-  return Box({ key: "scene-wrap", flexShrink: 0, flexDirection: "row", columnGap: 1, alignItems: "center", children: [pill, choices] });
+  const zone = `<path d="${arc(DIAL_AMBER_FROM, DIAL_REDLINE, r + 2.5)}" stroke="${DIAL_AMBER}" stroke-width="2" fill="none" opacity=".75"/>` +
+    `<path d="${arc(DIAL_REDLINE, 100, r + 2.5)}" stroke="${DIAL_RED}" stroke-width="2" fill="none" opacity=".9"/>`;
+  // The needle swings from the last reading to this one, overshoots a little and settles: a real gauge's spring.
+  const to = (180 * percent) / 100;
+  const was = (180 * from) / 100;
+  const over = to + Math.sign(to - was) * Math.min(5, Math.abs(to - was) * 0.12);
+  const swing = `<animateTransform attributeName="transform" type="rotate" values="${dialFixed(was)} ${cx} ${cy};${dialFixed(over)} ${cx} ${cy};${dialFixed(to)} ${cx} ${cy}" keyTimes="0;.65;1" calcMode="spline" keySplines=".15 .85 .3 1;.4 0 .6 1" dur=".5s" fill="freeze"/>`;
+  // On the redline the needle trembles; at 95% it shakes hard.
+  const amp = percent >= 95 ? 2.6 : percent >= DIAL_REDLINE ? 0.9 : 0;
+  const shake = amp ? `<animateTransform attributeName="transform" type="rotate" values="0 ${cx} ${cy};${amp} ${cx} ${cy};${-amp} ${cx} ${cy};${amp * 0.5} ${cx} ${cy};0 ${cx} ${cy}" dur="${percent >= 95 ? 0.16 : 0.3}s" repeatCount="indefinite"/>` : "";
+  const needle = `<path d="M ${cx + 8} ${cy - 0.9} L ${cx - r + 4} ${cy - 0.25} L ${cx - r + 4} ${cy + 0.25} L ${cx + 8} ${cy + 0.9} Z" fill="${DIAL_NEEDLE}"/>`;
+  const unit = short(Math.round((window ?? 400_000) / 4));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${DIAL_W} ${DIAL_H}" width="${DIAL_W}" height="${DIAL_H}">` +
+    `<defs><radialGradient id="face" cx="50%" cy="90%" r="80%"><stop offset="0" stop-color="#34322f"/><stop offset="1" stop-color="#262624"/></radialGradient>` +
+    `<filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#000" flood-opacity=".6"/></filter></defs>` +
+    `<path d="M ${cx - r - 6} ${cy} A ${r + 6} ${r + 6} 0 0 1 ${cx + r + 6} ${cy} Z" fill="url(#face)"/>` +
+    zone + marks +
+    `<text x="${cx}" y="${cy - 17}" font-family="${DIAL_FONT}" font-size="7" fill="${DIAL_BONE}" text-anchor="middle" opacity=".5">×${unit}</text>` +
+    `<g filter="url(#lift)"><g transform="rotate(${dialFixed(to)} ${cx} ${cy})">${swing}<g>${shake}${needle}</g></g></g>` +
+    `<circle cx="${cx}" cy="${cy}" r="4.2" fill="#1c1b1a" stroke="${DIAL_BONE}" stroke-opacity=".6" stroke-width=".8"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="1.3" fill="${DIAL_NEEDLE}"/>` +
+    dialLamps(percent) +
+    `</svg>`;
 }
