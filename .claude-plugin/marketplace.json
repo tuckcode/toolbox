@@ -33,7 +33,7 @@
     {
       "name": "skill-pills",
       "source": "./skill-pills",
-      "description": "Optional prompt-area controls for handoffs, follow-ups, suggested replies, context, and rate limits.",
+      "description": "Prompt-area controls for handoffs, follow-ups, suggested replies, usage limits, and a context dial.",
       "category": "interface"
     },
     {

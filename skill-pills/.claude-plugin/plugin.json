@@ -1,7 +1,7 @@
 {
   "name": "skill-pills",
   "version": "0.16.0",
-  "description": "One band above the prompt: quick-send pills (handy, handoff, follow-ups) with the context weather docked left, over the usage pills",
+  "description": "One band above the prompt: quick-send pills (handy, follow-ups, suggested replies, a new-session handoff) over the usage pills, with a context dial in the desktop app",
   "author": {
     "name": "tuckc13",
     "url": "https://github.com/tuckc13"

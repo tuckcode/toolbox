@@ -14,7 +14,7 @@ Small, focused plugins for Claude Code. Pick the tool that matches the work in f
 <tr><td width="34%">🔎 <code>code&#8209;review&#8209;flow</code></td><td width="28%">Reviewing agent-written code</td><td width="38%">Verification, security review, risk tiers, bounded review loops, and PR-ready reports</td></tr>
 <tr><td width="34%">🧬 <code>repo&#8209;synthesis</code></td><td width="28%">Choosing or improving software</td><td width="38%">Frontier-first repository research, source audits, capability decisions, and dependency evolution</td></tr>
 <tr><td width="34%">💬 <code>nutshell</code></td><td width="28%">Short chat answers</td><td width="38%">Result-first replies in plain language</td></tr>
-<tr><td width="34%">📊 <code>skill&#8209;pills</code></td><td width="28%">A busier Claude Code prompt area</td><td width="38%">Optional quick actions, handoffs, suggested replies, context, and rate-limit indicators</td></tr>
+<tr><td width="34%">📊 <code>skill&#8209;pills</code></td><td width="28%">A busier Claude Code prompt area</td><td width="38%">Quick-send pills, suggested replies, a new-session handoff, usage pills, and a context dial</td></tr>
 </tbody>
 </table>
 
@@ -52,14 +52,27 @@ Use it for Windows stability and connectivity investigation. It runs read-only d
 
 ### 🧭 Best Practices
 
-Use it when a task is long, risky, review-heavy, or needs a clean handoff. Its skills are invoked explicitly.
+Use it when a task is long, risky, review-heavy, or needs a clean handoff.
+
+Once installed, it loads its working rules at the start of each session and asks before destructive shell commands (a `PreToolUse` guard on Bash). Its skills run only when you call them.
 
 ```text
 /plugin install best-practices@toolbox
-/best-practices:run-to-done
-/best-practices:review-diff
-/best-practices:handoff
 ```
+
+| Command | What it does |
+|---|---|
+| `/best-practices:run-to-done` | Frames a long task so it runs to a clear finish line without check-ins |
+| `/best-practices:own-it` | Runs one coding task as the code owner, then lists every change the task did not ask for |
+| `/best-practices:fan-out` | Splits an audit, migration, or big review across subagents and merges one checked table |
+| `/best-practices:review-diff` | Lists only merge-blocking problems in a diff or PR, each with proof and a check |
+| `/best-practices:handoff` | Writes the final report of a long run for someone who did not see the work |
+| `/best-practices:set-effort` | Picks an effort level and thinking setting, with the trade-offs |
+| `/best-practices:audit-prompts` | Finds prompt lines that work against current Claude models and proposes edits |
+| `/best-practices:prune-memory` | Finds stale notes and absolute rules in instruction and memory files |
+| `/best-practices:check-doc` | Checks a long document, deck, or plan for clashing numbers, dates, and names |
+| `/best-practices:design-avoid` | Steers a UI design away from the model's default look |
+| `/best-practices:sync-guidance` | Maintainer tool: compares Anthropic's current guidance with the plugin and drafts updates |
 
 ### 🔎 Code Review Flow
 
@@ -67,10 +80,21 @@ Use it before merging agent-written code or when you need a separate security pa
 
 ```text
 /plugin install code-review-flow@toolbox
-/code-review-flow:verify-work
-/code-review-flow:review
-/code-review-flow:security-pass
 ```
+
+| Command | What it does |
+|---|---|
+| `/code-review-flow:verify-work` | Runs the repo checks on your change, shows the output, and gets a fresh-context review before a PR |
+| `/code-review-flow:review` | Reviews a branch diff with parallel bug hunters and a vote of verifiers; tags Important, Nit, or Pre-existing |
+| `/code-review-flow:security-pass` | Runs a separate security review; open findings block the merge verdict |
+| `/code-review-flow:review-loop` | Runs review, fix, and re-review rounds, capped at three |
+| `/code-review-flow:risk-tier` | Picks Low, Medium, or High risk from the change and says how many approvals it needs |
+| `/code-review-flow:pr-body` | Drafts a PR description with Testing, Risk, and How to revert sections |
+| `/code-review-flow:explain-slice` | Writes an explainer for one module or path |
+| `/code-review-flow:init-review` | Drafts a `REVIEW.md` and checks that `CLAUDE.md` is short and lists runnable checks |
+| `/code-review-flow:adopt-review` | Audits a repo against the review-process adoption checklist |
+| `/code-review-flow:incident-to-eval` | Turns a past incident, revert, or fix-forward into a regression case |
+| `/code-review-flow:eval-reviewer` | Scores the review flow against saved incident cases and clean controls |
 
 ### 🧬 Repo Synthesis
 
@@ -93,13 +117,19 @@ Use it when you want concise chat replies. It affects chat output only. Files an
 
 ### 📊 Skill Pills
 
-Use it when you want optional controls above the Claude Code prompt. It adds UI hooks rather than a slash command.
+Use it when you want one-click controls above the Claude Code prompt. It adds a UI hook, not a slash command, and bundles the `handy` handoff skill.
 
 ```text
 /plugin install skill-pills@toolbox
 ```
 
-It can show quick prompts, handoff controls, suggested replies, context usage, and rate-limit information.
+- **Quick-send pills:** `next`, `handy`, and three groups that open on hover or click: `explain` (tldr, eli5, elab), `review` (opinion, recap), and `improve` (refactor, audit, brainstorm, skill).
+- **Suggested replies:** up to three ✦ pills after each answer, with the most likely one first.
+- **New session:** a `new ↗` pill appears once context passes half the auto-compact point. It fills in a handoff prompt for you to send.
+- **Usage pills:** context, 5-hour and 7-day limits, spend limit, the prompt cache when it is about to lapse, and running agents. Hover the icons for details.
+- **Context dial (desktop app):** a gauge from empty to the auto-compact point, with warning lamps at 60%, 75%, and 85%.
+
+See [`skill-pills/README.md`](skill-pills/README.md) for the details and the language option.
 
 ## Portable skill folders
 
@@ -108,7 +138,7 @@ The repository also keeps ordinary skill folders that can be copied into another
 | Skill | Folder |
 |---|---|
 | Repo Synthesis | [`repo-synthesis/skills/repo-synthesis`](repo-synthesis/skills/repo-synthesis) |
-| Windows Health Audit | [`windows-health-audit/skills/windows-health-audit`](windows-health-audit/skills/windows-health-audit) |
+| Windows Health Audit | [`windows-health-audit/skills/windows-health-audit`](windows-health-audit/skills/windows-health-audit) (see its [`INSTALL.md`](windows-health-audit/skills/windows-health-audit/INSTALL.md)) |
 | Best Practices skills | [`best-practices/skills`](best-practices/skills) |
 | Code Review Flow skills | [`code-review-flow/skills`](code-review-flow/skills) |
 | Handy | [`skill-pills/skills/handy`](skill-pills/skills/handy) |
