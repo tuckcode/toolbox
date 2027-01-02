@@ -41,6 +41,12 @@
       "source": "./nutshell",
       "description": "A concise output style for chat replies. Files, documents, and commits keep their own style.",
       "category": "writing"
+    },
+    {
+      "name": "game-tech",
+      "source": "./game-tech",
+      "description": "Game technology advice and implementation matched to genre, art style, engine, and target hardware.",
+      "category": "workflow"
     }
   ]
 }

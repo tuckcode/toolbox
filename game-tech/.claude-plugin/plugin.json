@@ -1,0 +1,10 @@
+{
+  "name": "game-tech",
+  "version": "1.0.0",
+  "description": "Choose, explain and implement game technology that fits a game's genre, art style, engine and target hardware.",
+  "license": "MIT",
+  "author": {
+    "name": "tuckc13",
+    "url": "https://github.com/tuckc13"
+  }
+}

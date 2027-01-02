@@ -15,6 +15,7 @@ Small, focused plugins for Claude Code. Pick the tool that matches the work in f
 <tr><td width="34%">🧬 <code>repo&#8209;synthesis</code></td><td width="28%">Choosing or improving software</td><td width="38%">Frontier-first repository research, source audits, capability decisions, and dependency evolution</td></tr>
 <tr><td width="34%">💬 <code>nutshell</code></td><td width="28%">Short chat answers</td><td width="38%">Result-first replies in plain language</td></tr>
 <tr><td width="34%">📊 <code>skill&#8209;pills</code></td><td width="28%">A busier Claude Code prompt area</td><td width="38%">Quick-send pills, suggested replies, a new-session handoff, usage pills, and a context dial</td></tr>
+<tr><td width="34%">🎮 <code>game&#8209;tech</code></td><td width="28%">Choosing or adding game technology</td><td width="38%">Picks matched to genre, art style, engine, and hardware, with costs, fallbacks, and a skip list</td></tr>
 </tbody>
 </table>
 
@@ -131,6 +132,15 @@ Use it when you want one-click controls above the Claude Code prompt. It adds a 
 
 See [`skill-pills/README.md`](skill-pills/README.md) for the details and the language option.
 
+### 🎮 Game Tech
+
+Use it to choose, explain, or build game technology, from ambient occlusion and LODs to DLSS, physics, and audio. It covers any genre, engine, or art style. It reads the project first, recommends a short ranked list, and waits for your pick before it builds.
+
+```text
+/plugin install game-tech@toolbox
+/game-tech:game-tech
+```
+
 ## Portable skill folders
 
 The repository also keeps ordinary skill folders that can be copied into another compatible agent's skill directory.
@@ -141,6 +151,7 @@ The repository also keeps ordinary skill folders that can be copied into another
 | Windows Health Audit | [`windows-health-audit/skills/windows-health-audit`](windows-health-audit/skills/windows-health-audit) (see its [`INSTALL.md`](windows-health-audit/skills/windows-health-audit/INSTALL.md)) |
 | Best Practices skills | [`best-practices/skills`](best-practices/skills) |
 | Code Review Flow skills | [`code-review-flow/skills`](code-review-flow/skills) |
+| Game Tech | [`game-tech/skills/game-tech`](game-tech/skills/game-tech) |
 | Handy | [`skill-pills/skills/handy`](skill-pills/skills/handy) |
 
 Follow each skill's own instructions and the target harness's documented installation path. A Claude Code plugin install and a portable skill copy are separate installation methods.
@@ -153,6 +164,7 @@ Each plugin is a top-level directory. Internal folders contain that plugin's man
 .claude-plugin/marketplace.json
 best-practices/
 code-review-flow/
+game-tech/
 nutshell/
 repo-synthesis/
 skill-pills/
